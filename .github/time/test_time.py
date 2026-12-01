@@ -2650,6 +2650,46 @@ os.environ.pop("SYNC_KEY_83")
 c83 = sy.sync_repo({"repo": "o/r", "copies": [{"name": "ssh", "url": "git@github.com:o/r.git", "ssh_key": "SYNC_KEY_83"}]},
                    "file://" + home83)["copies"][0]
 assert c83["note"] == "skipped: the secret SYNC_KEY_83 isn't set"
+# a PR past the first page of 50 still counts: an old open PR is not opened a second time (the forge's 409 used to stop
+# every run), and a 409 that comes anyway means "already has a PR", never the end of the run
+paged83 = [{"number": n, "state": "closed", "head": {"ref": f"claude/old-{n}", "sha": "x"}} for n in range(1, 61)]
+paged83[55] = {"number": 56, "state": "open", "head": {"ref": "claude/deep", "sha": "x"}}
+asked83 = []
+def gh83p(m, path, body=None, **k):
+    if m == "GET" and path.startswith("/repos/o/r/pulls?"):
+        q = dict(kv.split("=", 1) for kv in path.split("?", 1)[1].split("&")); asked83.append(q)
+        rows = [p for p in paged83 if q["state"] == "all" or p["state"] == q["state"]]
+        page, lim = int(q.get("page", "1")), int(q["limit"])
+        return rows[(page - 1) * lim: page * lim]
+    raise AssertionError((m, path))
+sy.tm.gh = gh83p
+assert [p["number"] for p in sy.pulls("o/r", "all")] == list(range(1, 61)) and len(asked83) == 2, asked83
+assert [p["number"] for p in sy.pulls("o/r", "open")] == [56]
+copyP83, cwP83 = os.path.join(root83, "copyP.git"), os.path.join(root83, "cwP")
+g83("init", "--bare", "-q", copyP83)
+entryP83 = {"repo": "o/r", "copies": [{"name": "github", "url": "file://" + copyP83, "import": ["claude/*"]}]}
+syncP83 = lambda: sy.sync_repo(entryP83, "file://" + home83)["copies"][0]
+assert syncP83()["out"] == {"main": "pushed"}
+g83("clone", "-q", copyP83, cwP83)
+g83("checkout", "-qb", "claude/deep", cwd=cwP83); commit83(cwP83, "p.txt", "Deep in the list"); g83("push", "-q", "origin", "claude/deep", cwd=cwP83)
+cP83 = syncP83()
+assert cP83["imported"] == ["claude/deep"] and cP83["prs"] == [], ("its open PR is on page two", cP83)
+posted83 = []
+def gh83c(m, path, body=None, **k):
+    if m == "GET" and path.startswith("/repos/o/r/pulls?"):
+        return []
+    if m == "POST" and path == "/repos/o/r/pulls":
+        posted83.append(body["head"])
+        raise RuntimeError('POST https://x/api/v1/repos/o/r/pulls -> 409: {"message":"pull request already exists for these targets"}')
+    raise AssertionError((m, path))
+sy.tm.gh = gh83c
+g83("checkout", "-q", "main", cwd=cwP83); g83("checkout", "-qb", "claude/dup", cwd=cwP83); commit83(cwP83, "q.txt", "Already has one")
+g83("push", "-q", "origin", "claude/dup", cwd=cwP83)
+cP83 = syncP83()
+assert posted83 == ["claude/deep", "claude/dup"] and cP83["imported"] == ["claude/dup"] and cP83["prs"] == [], (posted83, cP83)
+sy.tm.gh = lambda m, path, body=None, **k: (_ for _ in ()).throw(RuntimeError("POST x -> 500: boom")) if m == "POST" else []
+try: syncP83(); raise AssertionError("any other error still stops the run")
+except RuntimeError as e: assert "-> 500" in str(e)
 sy.tm.gh = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("GET x -> 404: not found"))
 assert sy.config() == [] and sy.main() == 0, "no sync.json: nothing to sync"
 print("ALL OK 83")

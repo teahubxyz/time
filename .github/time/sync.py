@@ -184,8 +184,7 @@ def revised(repo: str, branch: str, before: str | None) -> list[int]:
     head of the branch before this import; a branch new to the home is never a revision."""
     if repo != tm.REPO or not before:
         return []
-    pr = next((p for p in tm.gh("GET", f"/repos/{repo}/pulls?state=open&limit=50") or []
-               if (p.get("head") or {}).get("ref") == branch), None)
+    pr = next((p for p in pulls(repo, "open") if (p.get("head") or {}).get("ref") == branch), None)
     if not pr:
         return []
     cards = {card_of(branch)} | {int(x) for x in re.findall(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b", pr.get("body") or "", re.I)}
@@ -204,6 +203,17 @@ def revised(repo: str, branch: str, before: str | None) -> list[int]:
     return done
 
 
+def pulls(repo: str, state: str):
+    """The repo's PRs in `state` (open, closed or all), newest first, page by page. Gitea gives at most 50 a page, and a
+    PR past the first page still counts: an old open PR left out is opened again, the forge answers 409, and the run
+    stops there (card-173's PR, 50 deep, stopped every sync from 2026-11-23)."""
+    for page in range(1, 101):
+        batch = tm.gh("GET", f"/repos/{repo}/pulls?state={state}&limit=50&page={page}") or []
+        yield from batch
+        if len(batch) < 50:
+            return
+
+
 def ensure_pr(repo: str, work: str, branch: str, base: str, copy: str, where: str) -> int | None:
     """A PR on the home for an imported branch, unless one is open for it, it is already in the base, or a PR for it
     was closed at this same commit (a human or the council said no; a new push brings it back)."""
@@ -211,7 +221,7 @@ def ensure_pr(repo: str, work: str, branch: str, base: str, copy: str, where: st
     if landed(work, ref, f"refs/home/{base}"):
         return None
     tip = git("rev-parse", ref, cwd=work).stdout.strip()
-    for p in tm.gh("GET", f"/repos/{repo}/pulls?state=all&limit=50") or []:
+    for p in pulls(repo, "all"):
         head = p.get("head") or {}
         if head.get("ref") == branch and (p.get("state") == "open" or head.get("sha") == tip):
             return None
@@ -222,7 +232,15 @@ def ensure_pr(repo: str, work: str, branch: str, base: str, copy: str, where: st
     body = (f"{closes}From {copy}: `{branch}` ({where}), {tm.IMPORTED}. Time's council reviews it like any PR.\n\n"
             f"Commits:\n\n{log[:6000]}\n\n<sub>sync.py: edit this branch on {copy}; it is the copy's to write, and the "
             f"next sync brings the change here.</sub>")
-    n = tm.gh("POST", f"/repos/{repo}/pulls", {"head": branch, "base": base, "title": title, "body": body})["number"]
+    try:
+        n = tm.gh("POST", f"/repos/{repo}/pulls", {"head": branch, "base": base, "title": title, "body": body})["number"]
+    except RuntimeError as e:
+        if "-> 409" not in str(e):
+            raise
+        # the forge says a PR for this branch is already open: one the listing missed is still that branch's PR, and
+        # one branch must never stop the rest of the run
+        print(f"ensure_pr {branch}: already has a PR ({scrub(str(e))[:160]})")
+        return None
     # the card the branch is named for, and any the commits close (a cloud session may name its own branch)
     named = {card} if card else set()
     for c in sorted(named | {int(x) for x in re.findall(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b", log, re.I)}):
