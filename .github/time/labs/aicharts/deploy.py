@@ -18,16 +18,31 @@ sys.path.insert(0, str(HERE.parents[1]))
 import cloudflare as cf  # noqa: E402
 
 NAME = "time-aicharts"
-MAIN = b'import src from "./aicharts.txt";\nimport { make } from "./worker.js";\nexport default make(src);\n'
+STATIC = HERE / "static"   # icons and og.png (standard issue); the .svg / og.html sources next to them are not served
+SERVED = {".png": ("image/png", "application/octet-stream"), ".svg": ("image/svg+xml", "text/plain")}
+
+
+def static_files() -> list[Path]:
+    return sorted(f for f in STATIC.iterdir() if f.suffix == ".png" or f.name == "favicon.svg") if STATIC.is_dir() else []
+
+
+def main_module() -> bytes:
+    """main.js: hand worker.js the library source and the static files, each as its own data module."""
+    files = static_files()
+    imports = "".join(f'import f{i} from "./static-{f.name}";\n' for i, f in enumerate(files))
+    table = ", ".join(f'"/{f.name}": {{ body: f{i}, type: "{SERVED[f.suffix][0]}" }}' for i, f in enumerate(files))
+    return ('import src from "./aicharts.txt";\nimport { make } from "./worker.js";\n' + imports
+            + "export default make(src, { " + table + " });\n").encode()
 
 
 def parts() -> list[tuple[str, str, bytes]]:
     lib = (HERE / "aicharts.js").read_bytes()
-    return [("main.js", "application/javascript+module", MAIN),
+    return [("main.js", "application/javascript+module", main_module()),
             ("worker.js", "application/javascript+module", (HERE / "worker.js").read_bytes()),
             ("aicharts.js", "application/javascript+module", lib),
             ("decide.js", "application/javascript+module", (HERE / "decide.js").read_bytes()),
-            ("aicharts.txt", "text/plain", lib)]
+            ("aicharts.txt", "text/plain", lib)] + [
+            (f"static-{f.name}", SERVED[f.suffix][1], f.read_bytes()) for f in static_files()]
 
 
 def deploy() -> dict:

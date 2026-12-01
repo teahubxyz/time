@@ -97,6 +97,20 @@ const post = (path, body, ip) => call(path, { method: "POST", body: JSON.stringi
 let r = await call("/");
 let html = await r.text();
 assert.ok(html.includes("<ai-chart") && html.includes("https://aicharts.t.workers.dev/aicharts.js"));
+assert.ok(html.includes('<link rel="manifest" href="/manifest.webmanifest">') && html.includes('content="https://aicharts.t.workers.dev/og.png"'));
+r = await call("/manifest.webmanifest");
+const mf = await r.json();
+assert.equal(mf.display, "standalone");
+assert.deepEqual(mf.icons.map((i) => i.purpose), ["any", "any", "maskable", "any"]);
+r = await call("/sw.js");
+assert.equal(r.headers.get("cache-control"), "no-cache");
+assert.ok((await r.text()).includes('url.pathname.startsWith("/api/")'));
+assert.equal((await call("/og.png")).status, 404);   // no static files handed in
+const withFiles = W.make(src, { "/og.png": { body: new Uint8Array([137, 80]), type: "image/png" } });
+r = await withFiles.fetch(new Request("https://aicharts.t.workers.dev/og.png"), env);
+assert.equal(r.headers.get("content-type"), "image/png");
+assert.deepEqual([...new Uint8Array(await r.arrayBuffer())], [137, 80]);
+assert.equal((await withFiles.fetch(new Request("https://aicharts.t.workers.dev/toString"), env)).status, 404);
 r = await call("/aicharts.js");
 assert.equal(await r.text(), src);
 assert.equal(r.headers.get("access-control-allow-origin"), "*");

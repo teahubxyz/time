@@ -2,6 +2,7 @@
 //
 //   GET  /                         the demo page (Chart.js + <ai-chart>)
 //   GET  /aicharts.js              the library, as served to any page that embeds it
+//   GET  /manifest.webmanifest, /sw.js, /og.png, icons   standard issue: installable, works offline, link previews
 //   GET  /api/schema?dataset=orders  columns, a few sample rows and aggregates: all the model ever sees
 //   GET  /api/data?dataset=orders    the rows, for the browser to chart
 //   POST /api/spec  { dataset, prompt, prior? }  -> { spec }   a validated chart spec, never code
@@ -9,7 +10,8 @@
 //   GET  /api/charts, /api/charts/:id             the saved charts
 //
 // Read-only except saved_charts and quota. Bindings: DB (D1), AI (Workers AI). Vars: AI_MODEL, AI_DAILY, SAVE_DAILY, REV.
-// deploy.py uploads main.js, which hands this module the library source: export default make(src).
+// deploy.py uploads main.js, which hands this module the library source and the static files (static/*.png, *.svg):
+// export default make(src, files).
 import { validateSpec, MARKS, AGGS } from "./aicharts.js";
 import { decide } from "./decide.js";
 
@@ -268,9 +270,29 @@ async function api(req, env, url) {
 }
 
 export const PAGE = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AICharts</title>
 <meta name="description" content="Ask for a chart in plain words. The model writes a small checked spec, never code, and never sees your rows.">
+<meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161614" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="__ORIGIN__/">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AICharts">
+<meta property="og:url" content="__ORIGIN__/">
+<meta property="og:title" content="AICharts · ask for a chart in plain words">
+<meta property="og:description" content="The model writes a small checked spec, never code, and never sees your rows. Natural-language charts for the Chart.js you already have.">
+<meta property="og:image" content="__ORIGIN__/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AICharts: ask for a chart in plain words. A prompt box above a bar chart of revenue by region.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AICharts · ask for a chart in plain words">
+<meta name="twitter:description" content="The model writes a small checked spec, never code, and never sees your rows.">
+<meta name="twitter:image" content="__ORIGIN__/og.png">
 <style>
 :root{--bg:#faf9f6;--fg:#1d1d1b;--mute:#6b6a65;--line:#e3e1da;--card:#fff;--accent:#2f6fdf}
 @media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe6;--mute:#9b9a94;--line:#2c2b28;--card:#1f1f1c;--accent:#7aa5ff}}
@@ -284,6 +306,7 @@ details{margin-top:16px}pre{background:var(--card);border:1px solid var(--line);
 h2{font-size:18px;margin:28px 0 8px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .brain{font-size:14px;color:var(--mute)}.brain select{font:inherit;padding:4px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:14px;color:var(--mute)}.meta button{padding:4px 10px;font-size:14px;background:var(--card);color:var(--fg);border:1px solid var(--line)}ul{padding-left:18px}a{color:var(--accent)}
+html{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 </style></head><body><main>
 <h1>AICharts</h1>
 <p class="lede">Ask for a chart in plain words. The model writes a small spec that is checked before anything draws, and never sees the rows: only column names, five sample rows and value ranges. Data: a sample tea shop, 24 months of orders.</p>
@@ -337,9 +360,47 @@ async function refresh() {
 }
 const id = new URLSearchParams(location.search).get("c");
 customElements.whenDefined("ai-chart").then(() => { refresh(); if (id) show(id); });
+// Installed or offline: the page and the library come from the service worker; asking and saving need the network.
+const offline = () => { if (!navigator.onLine) meta.replaceChildren(document.createTextNode("Offline: asking for a chart and saved charts need the network.")); };
+addEventListener("offline", offline); offline();
+if ("serviceWorker" in navigator) addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
 </script></body></html>`;
 
-export function make(librarySource) {
+export const MANIFEST = JSON.stringify({
+  name: "AICharts", short_name: "AICharts",
+  description: "Ask for a chart in plain words. The model writes a small checked spec, never code, and never sees your rows.",
+  id: "/", start_url: "/", scope: "/", display: "standalone", background_color: "#faf9f6", theme_color: "#faf9f6",
+  icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+          { src: "/favicon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+}, null, 1);
+
+// The service worker: the page network-first (fresh online, the cached copy offline), the library, icons and the pinned
+// Chart.js cache-first, /api/* never cached. Bump CACHE when a precached file changes.
+export const SW = `const CACHE = "aicharts-v1";
+const SHELL = ["/", "/aicharts.js", "/manifest.webmanifest", "/favicon.svg", "/favicon-32.png", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"];
+const CHARTJS = "https://cdn.jsdelivr.net/npm/chart.js@4.4.4/";
+self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+const put = (req, res) => { if (res.ok || res.type === "opaque") { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return res; };
+self.addEventListener("fetch", (e) => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== "GET") return;
+  if (req.url.startsWith(CHARTJS)) { e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => put(req, res)))); return; }
+  if (url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname === "/sw.js") return;
+  if (req.mode === "navigate") {
+    e.respondWith(fetch(req).then((res) => url.pathname === "/" ? put("/", res) : res).catch(() => caches.match("/")));
+    return;
+  }
+  e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => put(req, res))));
+});
+`;
+
+// files: { "/og.png": { body, type } }, the static files deploy.py bundles (static/); absent in tests and workers.dev previews.
+export function make(librarySource, files = {}) {
   return {
     async fetch(req, env) {
       const url = new URL(req.url);
@@ -353,6 +414,12 @@ export function make(librarySource) {
         return new Response(librarySource, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
       if (url.pathname === "/" || url.pathname === "/index.html")
         return new Response(PAGE.replaceAll("__ORIGIN__", url.origin), { headers: { "content-type": "text/html; charset=utf-8" } });
+      if (url.pathname === "/manifest.webmanifest")
+        return new Response(MANIFEST, { headers: { "content-type": "application/manifest+json", "cache-control": "no-cache" } });
+      if (url.pathname === "/sw.js")
+        return new Response(SW, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } });
+      const f = Object.hasOwn(files, url.pathname) ? files[url.pathname] : null;
+      if (f) return new Response(f.body, { headers: { "content-type": f.type, "cache-control": "public, max-age=3600" } });
       return new Response("not found", { status: 404 });
     },
   };
