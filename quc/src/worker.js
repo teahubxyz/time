@@ -1,6 +1,7 @@
 // quc: page + API in one Worker (no build step; the same module runs on Cloudflare and under dev.mjs).
 //   GET  /, /run/:id               the page (start screen, or the chair / replay)
 //   GET  /chair.svg                the chair-in-the-corner motif
+//   GET  /sw.js, /manifest.webmanifest, /favicon.svg, /icon-*.png, /og.png ...   standard issue (assets.js, from assets/)
 //   GET  /api/health               {ok, rev, live}   live: false when no model key is bound (offline demo answers)
 //   POST /api/runs                 {repo, task} -> {id}            sets the visitor cookie
 //   GET  /api/runs/:id?after=N     {run, events, owner}             anyone with the link
@@ -13,6 +14,7 @@
 import { PAGE, CHAIR } from "./page.js";
 import { createRun, getRun, getEvents, publicRun, memoryStore } from "./runs.js";
 import { step, safeword, say, patch } from "./engine.js";
+import { ASSETS } from "./assets.js";
 
 export { validate } from "./validate.js";
 export { PAGE, CHAIR };
@@ -104,6 +106,11 @@ export default {
       return json({ error: "Something broke in the corner: " + String(e.message || e).slice(0, 200) }, 500);
     }
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405 });
+    const asset = Object.hasOwn(ASSETS, url.pathname) && ASSETS[url.pathname];
+    if (asset) {
+      const [type, cache, body] = asset;
+      return new Response(type === "image/png" ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : body, { headers: { "content-type": type, "cache-control": cache } });
+    }
     if (url.pathname === "/chair.svg") return new Response(CHAIR, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=3600" } });
     if (url.pathname === "/" || url.pathname === "/index.html" || /^\/run\/[\w-]+$/.test(url.pathname))
       return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY", "referrer-policy": "same-origin" } });

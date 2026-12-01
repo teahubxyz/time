@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE.parent / ".github" / "time"))
 import cloudflare as cf  # noqa: E402
 
 NAME = "time-quc"
-MODULES = ["worker.js", "page.js", "runs.js", "engine.js", "agent.js", "diff.js", "validate.js"]
+MODULES = ["worker.js", "page.js", "runs.js", "engine.js", "agent.js", "diff.js", "validate.js", "assets.js"]
 
 
 def healthy(url: str, tries: int = 18) -> bool:

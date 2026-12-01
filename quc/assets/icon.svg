@@ -1,0 +1,7 @@
+<!-- quc's icon: the chair in the corner (page.js CHAIR), cream on the page's accent violet. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+<rect width="120" height="120" rx="26" fill="#7a3cff"/>
+<path d="M16 102h82M92 16v86" stroke="#f7f5f0" stroke-width="3" fill="none" opacity=".45" stroke-linecap="round"/>
+<g transform="translate(4 8) scale(.85)" fill="none" stroke="#f7f5f0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M44 20 40 66M44 20h30l6 46M40 66h46M44 66l-4 44M82 66l4 44M66 66l-2 44"/></g>
+</svg>

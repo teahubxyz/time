@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- quc's link-preview card (standard issue): node build.mjs renders it to og.png (1200x630) and embeds it. Colors and type from src/page.js. -->
+<style>
+:root { --bg: #f7f5f0; --fg: #1b1a17; --mute: #6d6b64; --line: #e2dfd6; --card: #fffdf8; --accent: #7a3cff; --add: #e3f6e8; --add-fg: #14532d; --del: #fbe7e7; --del-fg: #7f1d1d;
+  --serif: ui-serif, Georgia, "Times New Roman", serif; --sans: system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+html, body { margin: 0; }
+body { width: 1200px; height: 630px; overflow: hidden; position: relative; background: var(--bg); color: var(--fg); font: 16px/1.55 var(--sans); }
+header { display: flex; justify-content: space-between; align-items: center; padding: 30px 64px; border-bottom: 2px solid var(--line); }
+.brand { font: 600 44px var(--serif); }
+.tag { font-size: 24px; color: var(--mute); }
+h1 { position: absolute; left: 64px; top: 150px; margin: 0; font: 600 82px/1.04 var(--serif); letter-spacing: -.01em; }
+p { position: absolute; left: 64px; top: 340px; margin: 0; font-size: 28px; color: var(--mute); max-width: 30ch; line-height: 1.4; }
+.diff { position: absolute; left: 64px; top: 450px; width: 520px; background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 10px 0; font: 19px/1.5 var(--mono); }
+.diff span { display: block; padding: 0 16px; }
+.diff .a { background: var(--add); color: var(--add-fg); } .diff .d { background: var(--del); color: var(--del-fg); }
+.dom { position: absolute; right: 64px; top: 46px; font: 22px var(--mono); color: var(--mute); }
+.chair { position: absolute; right: 0; bottom: 0; width: 330px; height: 330px; color: var(--fg); }
+.dot { color: var(--accent); }
+</style></head>
+<body>
+<header><span class="brand">quc</span><span class="tag">you sit, it codes</span></header>
+<h1>Hand over your repo.<br>Take a seat.</h1>
+<p>It does the work. You watch from the chair in the corner.</p>
+<div class="diff"><span class="d">- # todo: write a real README</span><span class="a">+ # quc did this while you watched</span></div>
+<svg class="chair" viewBox="0 0 120 120" aria-hidden="true">
+<path d="M0 118h120M118 0v120" stroke="currentColor" stroke-width="2" fill="none" opacity=".35"/>
+<g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M44 20 40 66M44 20h30l6 46M40 66h46M44 66l-4 44M82 66l4 44M66 66l-2 44"/></g></svg>
+<div style="position:absolute;left:700px;bottom:40px;font:22px var(--mono);color:var(--mute)">quc.yolopreneur.lol</div>
+</body></html>

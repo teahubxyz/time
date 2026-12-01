@@ -11,7 +11,7 @@ const CSS = `
 :root{--bg:#f7f5f0;--fg:#1b1a17;--mute:#6d6b64;--line:#e2dfd6;--card:#fffdf8;--accent:#7a3cff;--accent-fg:#fff;--add:#e3f6e8;--add-fg:#14532d;--del:#fbe7e7;--del-fg:#7f1d1d;--warn:#b42318;--serif:ui-serif,Georgia,"Times New Roman",serif;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 @media (prefers-color-scheme:dark){:root{--bg:#141312;--fg:#ecebe6;--mute:#9a988f;--line:#2b2a27;--card:#1b1a18;--accent:#a98bff;--accent-fg:#141312;--add:#12301d;--add-fg:#b6f0c6;--del:#3a1616;--del-fg:#ffc2c2;--warn:#ff8a80}}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--fg);font:16px/1.55 var(--sans)}
+body{margin:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--fg);font:16px/1.55 var(--sans)}
 a{color:var(--accent)}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);max-width:1200px;margin:0 auto}
 header a.brand{font:600 22px var(--serif);color:var(--fg);text-decoration:none}
@@ -67,7 +67,9 @@ function client(validate) {
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const api = async (path, opts = {}) => {
-    const r = await fetch(path, { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
+    const r = await fetch(path, { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } }).catch(() => {
+      throw new Error(navigator.onLine === false ? "You're offline. quc needs the network to read a repo and to run." : "Couldn't reach quc. Check your connection and try again.");
+    });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status, body: j });
     return j;
@@ -184,9 +186,29 @@ function client(validate) {
 }
 
 export const PAGE = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>quc</title>
 <meta name="description" content="Hand quc your repo and one line of task. It does the work. You sit in the chair and watch.">
+<link rel="canonical" href="https://quc.yolopreneur.lol/">
+<meta name="theme-color" content="#f7f5f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141312" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="quc">
+<meta property="og:url" content="https://quc.yolopreneur.lol/">
+<meta property="og:title" content="quc: you sit, it codes">
+<meta property="og:description" content="Hand quc your repo and one line of task. It does the work. You sit in the chair and watch.">
+<meta property="og:image" content="https://quc.yolopreneur.lol/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="quc: Hand over your repo. Take a seat. A diff, and a chair in the corner. quc.yolopreneur.lol">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="quc: you sit, it codes">
+<meta name="twitter:description" content="Hand quc your repo and one line of task. It does the work. You sit in the chair and watch.">
+<meta name="twitter:image" content="https://quc.yolopreneur.lol/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <style>${CSS}</style></head><body>
 <header><a class="brand" href="/">quc</a><span class="mute" style="font-size:14px">you sit, it codes</span></header>
 <main>
@@ -230,4 +252,5 @@ export const PAGE = `<!doctype html>
 <script type="module">
 ${validate}
 (${client})(validate);
+if ("serviceWorker" in navigator) addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
 </script></body></html>`;

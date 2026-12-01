@@ -29,6 +29,13 @@ Storage is a KV namespace (`time-quc`): `run:<id>`, `events:<id>`, `work:<id>` (
 `cap:<day>:*`, `lock:<id>`. KV is eventually consistent and has no compare-and-set; a Durable Object per run is the upgrade
 when that matters.
 
+## Standard issue
+
+Installable and offline, with link previews: the icons, the preview card (`og.html` -> `og.png`), the manifest and the
+service worker live in `assets/`, and `node assets/build.mjs` embeds them in `src/assets.js`, which the Worker serves
+(`npm test` fails if that file is out of date). Re-render the PNGs with the factory's `render.mjs` after changing an SVG or
+`og.html`. The service worker never touches `/api/`; offline, the page opens and says the network is needed to run.
+
 ## Pipeline
 
 `.github/workflows/quc.yml` deploys on pushes to `quc/**` on main, and `ci.yml` runs `npm test --prefix quc` on PRs.

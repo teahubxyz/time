@@ -40,3 +40,25 @@ test("the shipped script parses", async () => {
   const html = await (await get("/run/abc123def0")).text();
   new Function(html.match(/<script type="module">([\s\S]*)<\/script>/)[1]);
 });
+
+test("standard issue: manifest, icons, preview card and service worker are served, and assets.js is up to date", async () => {
+  const { execFileSync } = await import("node:child_process");
+  execFileSync(process.execPath, [new URL("../assets/build.mjs", import.meta.url).pathname, "--check"]);
+  const man = await get("/manifest.webmanifest");
+  assert.equal(man.headers.get("cache-control"), "no-cache");
+  const m = await man.json();
+  assert.equal(m.display, "standalone");
+  assert.deepEqual(m.icons.map((i) => i.sizes + " " + i.purpose), ["192x192 any", "512x512 any", "512x512 maskable"]);
+  for (const p of ["/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png", "/favicon-32.png", "/og.png"]) {
+    const r = await get(p);
+    assert.equal(r.headers.get("content-type"), "image/png", p);
+    assert.deepEqual([...new Uint8Array(await r.arrayBuffer()).slice(0, 4)], [0x89, 0x50, 0x4e, 0x47], p);
+  }
+  const sw = await get("/sw.js");
+  assert.equal(sw.headers.get("cache-control"), "no-cache");
+  assert.match(await sw.text(), /startsWith\("\/api\/"\)/);
+  const html = await (await get("/")).text();
+  for (const tag of ['rel="manifest"', 'property="og:image" content="https://quc.yolopreneur.lol/og.png"', 'name="twitter:card" content="summary_large_image"', "viewport-fit=cover", 'register("/sw.js")'])
+    assert.ok(html.includes(tag), tag);
+  assert.equal((await get("/toString")).status, 404);
+});
