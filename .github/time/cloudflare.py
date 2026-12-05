@@ -111,9 +111,11 @@ def upload(name: str, db: str, vars_: dict) -> None:
 
 
 def attach(name: str, hostname: str) -> str:
-    """Point <slug>.<domain> at the script as a Workers custom domain (Cloudflare adds the DNS record and the cert)."""
-    zone = hostname.split(".", 1)[1]
-    zones = cf("GET", f"/zones?name={zone}") or []
+    """Point <slug>.<domain> (or an apex like quc.lol) at the script as a Workers custom domain (Cloudflare adds the DNS
+    record and the cert)."""
+    zones = cf("GET", f"/zones?name={hostname}") or [] if hostname.count(".") == 1 else []
+    zone = hostname if zones else hostname.split(".", 1)[1]
+    zones = zones or cf("GET", f"/zones?name={zone}") or []
     if not zones:
         raise RuntimeError(f"TIME_VENTURE_DOMAIN {zone} is not a zone this Cloudflare token can see")
     cf("PUT", f"{account()}/workers/domains",

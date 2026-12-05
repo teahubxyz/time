@@ -21,6 +21,7 @@ sys.path.insert(0, str(HERE.parent / ".github" / "time"))
 import cloudflare as cf  # noqa: E402
 
 NAME = "time-quc"
+OWN_DOMAINS = ["quc.lol"]   # quc's own domain(s), served alongside quc.<TIME_VENTURE_DOMAIN>
 MODULES = ["worker.js", "page.js", "runs.js", "engine.js", "agent.js", "diff.js", "validate.js", "assets.js"]
 
 
@@ -58,7 +59,13 @@ def deploy() -> dict:
     data, ctype = cf.multipart([("metadata", "application/json", json.dumps(meta).encode())]
                                + [(m, "application/javascript+module", code[m]) for m in MODULES])
     cf.cf("PUT", f"{cf.account()}/workers/scripts/{NAME}", data=data, ctype=ctype)
-    return {"url": cf.attach(NAME, cf.host("quc")), "worker": NAME, "rev": rev}
+    out = {"url": cf.attach(NAME, cf.host("quc")), "worker": NAME, "rev": rev, "also": []}
+    for d in OWN_DOMAINS:
+        try:
+            out["also"].append(cf.attach(NAME, d))
+        except Exception as e:  # noqa: BLE001  the venture address still works; say why the own domain didn't attach
+            print(f"warning: could not attach {d}: {e}", file=sys.stderr)
+    return out
 
 
 if __name__ == "__main__":
