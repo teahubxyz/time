@@ -15,7 +15,7 @@ body{margin:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px
 a{color:var(--accent)}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);max-width:1200px;margin:0 auto}
 header a.brand{font:600 22px var(--serif);color:var(--fg);text-decoration:none}
-main{max-width:1200px;margin:0 auto;padding:24px 16px 180px}
+main{max-width:1200px;margin:0 auto;padding:24px 16px 48px}
 h1{font:600 clamp(30px,6vw,52px)/1.08 var(--serif);margin:0 0 12px;letter-spacing:-.01em}
 h2{font:600 20px var(--serif);margin:0 0 8px}
 p{margin:0 0 14px}.mute{color:var(--mute)}
@@ -32,7 +32,7 @@ button:disabled{opacity:.5;cursor:default}
 button.link{padding:0;border:0;background:none;color:var(--accent);font-weight:400;text-decoration:underline}
 .help{font-size:14px;margin:4px 0 0}
 details.adv{margin:8px 0 0;font-size:14px}details.adv summary{cursor:pointer;color:var(--mute)}details.adv .field{margin:10px 0 0}
-footer{max-width:1200px;margin:0 auto;padding:0 16px 140px;font-size:13px}
+footer{max-width:1200px;margin:0 auto;padding:0 16px 32px;font-size:13px}
 .field{margin-bottom:16px}.err{color:var(--warn);font-size:14px;margin:4px 0 0;min-height:1em}
 .notice{padding:10px 12px;border-left:3px solid var(--accent);background:var(--card);font-size:14px}
 .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:28px 0;max-width:900px}
@@ -62,7 +62,6 @@ pre.diff .a{background:var(--add);color:var(--add-fg)}pre.diff .d{background:var
 .after{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 16px}
 .after div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
 .after b{display:block;font:600 24px var(--serif)}
-.chair{position:fixed;right:0;bottom:0;width:clamp(84px,18vw,150px);color:var(--fg);pointer-events:none;opacity:.85}
 `;
 
 // ---------- browser code ----------
@@ -103,7 +102,6 @@ function client(validate) {
   };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  fetch("/chair.svg").then((r) => r.text()).then((s) => { const d = document.createElement("div"); d.className = "chair"; d.innerHTML = s; d.firstElementChild.setAttribute("aria-hidden", "true"); document.body.append(d); }).catch(() => {});
 
   const m = location.pathname.match(/^\/run\/([\w-]+)$/);
   if (!m) return startScreen();
