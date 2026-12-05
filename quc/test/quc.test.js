@@ -139,7 +139,7 @@ beforeEach(() => { env = { KV: memoryStore(), REV: "t", ALLOW_OFFLINE: "1" }; gl
 test("health, page and chair render", async () => {
   assert.deepEqual(await (await call("/api/health")).json(), { ok: true, rev: "t", byok: true });
   const page = await (await call("/")).text();
-  assert.match(page, /Hand over your repo/); assert.match(page, /function validate/);
+  assert.match(page, /You sit\.<br>It codes\./); assert.match(page, /function validate/);
   assert.equal((await call("/run/abc123def0")).status, 200);
   assert.match(await (await call("/chair.svg")).text(), /<svg/);
 });

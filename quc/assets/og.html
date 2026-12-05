@@ -1,17 +1,18 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <!-- quc's link-preview card (standard issue): node build.mjs renders it to og.png (1200x630) and embeds it. Colors and type from src/page.js. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=JetBrains+Mono&family=Young+Serif&display=swap">
 <style>
-:root { --bg: #f7f5f0; --fg: #1b1a17; --mute: #6d6b64; --line: #e2dfd6; --card: #fffdf8; --accent: #7a3cff; --add: #e3f6e8; --add-fg: #14532d; --del: #fbe7e7; --del-fg: #7f1d1d;
-  --serif: ui-serif, Georgia, "Times New Roman", serif; --sans: system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+:root { --bg: #2A0F1C; --fg: #F4DCD3; --mute: #CBA9A2; --line: rgba(244,220,211,.16); --card: #FBF4EC; --accent: #E0A245; --add: #E3F3E5; --add-fg: #1D5A2D; --del: #FBE4E2; --del-fg: #8C2020;
+  --serif: "Young Serif", Georgia, serif; --sans: "Instrument Sans", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; }
 html, body { margin: 0; }
-body { width: 1200px; height: 630px; overflow: hidden; position: relative; background: var(--bg); color: var(--fg); font: 16px/1.55 var(--sans); }
+body { width: 1200px; height: 630px; overflow: hidden; position: relative; background: radial-gradient(900px 520px at 88% -12%, #4A1E33 0%, transparent 62%), var(--bg); color: var(--fg); font: 16px/1.55 var(--sans); }
 header { display: flex; justify-content: space-between; align-items: center; padding: 30px 64px; border-bottom: 2px solid var(--line); }
-.brand { font: 600 44px var(--serif); }
+.brand { font: 400 44px var(--serif); }
 .tag { font-size: 24px; color: var(--mute); }
-h1 { position: absolute; left: 64px; top: 150px; margin: 0; font: 600 82px/1.04 var(--serif); letter-spacing: -.01em; }
+h1 { position: absolute; left: 64px; top: 140px; margin: 0; font: 400 104px/.95 var(--serif); letter-spacing: -.01em; }
 p { position: absolute; left: 64px; top: 340px; margin: 0; font-size: 28px; color: var(--mute); max-width: 30ch; line-height: 1.4; }
-.diff { position: absolute; left: 64px; top: 450px; width: 520px; background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 10px 0; font: 19px/1.5 var(--mono); }
+.diff { color: #2A1A16; position: absolute; left: 64px; top: 450px; width: 520px; background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 10px 0; font: 19px/1.5 var(--mono); }
 .diff span { display: block; padding: 0 16px; }
 .diff .a { background: var(--add); color: var(--add-fg); } .diff .d { background: var(--del); color: var(--del-fg); }
 .dom { position: absolute; right: 64px; top: 46px; font: 22px var(--mono); color: var(--mute); }
@@ -44,8 +45,8 @@ p { position: absolute; left: 64px; top: 340px; margin: 0; font-size: 28px; colo
 	<path style="fill:#77381F;" d="M68.38,83.93l0.19,5.73c0,0,0.97-1.76,2.57-2.98c1.55-1.19,3.48-1.46,3.48-1.46l0.09-2.51
 		L68.38,83.93z"/>
 </g></svg>quc</span><span class="tag">you sit, it codes</span></header>
-<h1>Hand over your repo.<br>Take a seat.</h1>
-<p>It does the work. You watch from the chair in the corner.</p>
+<h1>You sit.<br>It codes.</h1>
+<p>Hand over your repo. Watch from the chair in the corner.</p>
 <div class="diff"><span class="d">- # todo: write a real README</span><span class="a">+ # quc did this while you watched</span></div>
 <svg class="chair" viewBox="0 0 128 128" aria-hidden="true"><g>
 	<path style="fill:#9E5737;" d="M68.35,83.58l0.54,15.79c0.01,1.19,0.79,1.98,2.61,1.98c1.82,0,2.62-0.8,2.62-1.97l0.59-17.03

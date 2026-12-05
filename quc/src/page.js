@@ -30,62 +30,107 @@ export const CHAIR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 1
 </g></svg>`;
 
 const CSS = `
-:root{--bg:#f7f5f0;--fg:#1b1a17;--mute:#6d6b64;--line:#e2dfd6;--card:#fffdf8;--accent:#7a3cff;--accent-fg:#fff;--add:#e3f6e8;--add-fg:#14532d;--del:#fbe7e7;--del-fg:#7f1d1d;--warn:#b42318;--serif:ui-serif,Georgia,"Times New Roman",serif;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-@media (prefers-color-scheme:dark){:root{--bg:#141312;--fg:#ecebe6;--mute:#9a988f;--line:#2b2a27;--card:#1b1a18;--accent:#a98bff;--accent-fg:#141312;--add:#12301d;--add-fg:#b6f0c6;--del:#3a1616;--del-fg:#ffc2c2;--warn:#ff8a80}}
+:root{--velvet:#2A0F1C;--velvet-2:#381525;--velvet-3:#4A1E33;--blush:#F4DCD3;--blush-mute:#CBA9A2;--brass:#E0A245;--brass-ink:#2B1504;--brass-deep:#8E540F;--paper:#FBF4EC;--paper-line:#E8D8CC;--ink:#2A1A16;--ink-mute:#76605A;--line:rgba(244,220,211,.16);--red:#E5484D;--add:#E3F3E5;--add-fg:#1D5A2D;--del:#FBE4E2;--del-fg:#8C2020;--warn:#FFA3A3;--warn-paper:#B42318;
+--display:"Young Serif",ui-serif,Georgia,serif;--sans:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
-body{margin:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--fg);font:16px/1.55 var(--sans)}
-a{color:var(--accent)}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);max-width:1200px;margin:0 auto}
-header a.brand{font:600 22px var(--serif);color:var(--fg);text-decoration:none}
-main{max-width:1200px;margin:0 auto;padding:24px 16px 72px}
-h1{font:600 clamp(30px,6vw,52px)/1.08 var(--serif);margin:0 0 12px;letter-spacing:-.01em}
-h2{font:600 20px var(--serif);margin:0 0 8px}
-p{margin:0 0 14px}.mute{color:var(--mute)}
+html{background:var(--velvet);color-scheme:dark}
+body{margin:0;min-height:100vh;min-height:100dvh;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:radial-gradient(1100px 640px at 88% -12%,var(--velvet-3) 0%,transparent 62%),var(--velvet);color:var(--blush);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--brass)}
+:focus-visible{outline:2px solid var(--brass);outline-offset:3px}
 [hidden]{display:none!important}
-form{max-width:560px;margin-top:20px}
-label{display:block;font-weight:600;margin-bottom:4px}
-input,button,textarea{font:inherit;color:var(--fg)}
-input[type=text],input[type=url],input[type=password],select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
-input[aria-invalid=true]{border-color:var(--warn)}
-button{padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
-button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
-button.safeword{background:#c62828;border-color:#c62828;color:#fff;font-size:17px;padding:12px 20px}
-button:disabled{opacity:.5;cursor:default}
-button.link{padding:0;border:0;background:none;color:var(--accent);font-weight:400;text-decoration:underline}
-.help{font-size:14px;margin:4px 0 0}
-.chair{position:fixed;right:14px;bottom:14px;width:clamp(52px,8vw,84px);height:auto;pointer-events:none}
-.brand img{width:26px;height:26px;vertical-align:-4px;margin-right:6px}
-details.adv{margin:8px 0 0;font-size:14px}details.adv summary{cursor:pointer;color:var(--mute)}details.adv .field{margin:10px 0 0}
-footer{max-width:1200px;margin:0 auto;padding:0 16px 110px;font-size:13px}
-.field{margin-bottom:16px}.err{color:var(--warn);font-size:14px;margin:4px 0 0;min-height:1em}
-.notice{padding:10px 12px;border-left:3px solid var(--accent);background:var(--card);font-size:14px}
-.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:28px 0;max-width:900px}
-.rules div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
-.rules b{display:block;font-family:var(--serif);font-size:18px;margin-bottom:4px}
-.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:16px}
-.status{font-size:14px;padding:4px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line)}
-.status[data-s=running]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#2a9d4a;margin-right:6px;animation:pulse 1.2s infinite}
-@keyframes pulse{50%{opacity:.25}}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px}
-@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
-.feed{display:flex;flex-direction:column;gap:10px;max-height:62vh;overflow:auto}
-.say{border-left:3px solid var(--accent);padding:2px 0 2px 10px;font-family:var(--serif);font-size:17px}
-.sys{font-size:13px;color:var(--mute)}
-.note{align-self:flex-end;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px;max-width:85%}
-.unlock{font-size:13px;font-weight:600;color:var(--accent)}
-.files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-.files button{font:12px var(--mono);padding:4px 8px;font-weight:400}
-.files button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
-pre.diff{margin:0;font:12.5px/1.45 var(--mono);overflow:auto;max-height:62vh;white-space:pre}
-pre.diff span{display:block;padding:0 8px}
-pre.diff .a{background:var(--add);color:var(--add-fg)}pre.diff .d{background:var(--del);color:var(--del-fg)}pre.diff .h{color:var(--mute)}
-.commit{font:12px var(--mono);color:var(--mute);margin:0 0 8px}
-.saybox{display:flex;gap:8px;margin-top:12px}.saybox input{flex:1}
-.scrub{display:flex;align-items:center;gap:10px;margin:0 0 16px}.scrub input{flex:1;accent-color:var(--accent)}
-.after{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 16px}
-.after div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
-.after b{display:block;font:600 24px var(--serif)}
+header{max-width:1180px;margin:0 auto;padding:22px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+a.brand{display:inline-flex;align-items:center;gap:10px;font:400 28px/1 var(--display);color:var(--blush);text-decoration:none}
+a.brand img{width:32px;height:32px}
+.tag{color:var(--blush-mute);font-size:15px}
+main{max-width:1180px;margin:0 auto;padding:8px 24px 72px}
+h1{font:400 clamp(48px,8vw,104px)/.95 var(--display);letter-spacing:-.015em;margin:0;color:var(--blush)}
+h2{font:400 28px/1.15 var(--display);margin:0 0 6px}
+p{margin:0 0 14px}
+.mute{color:var(--blush-mute)}
+input,button,select,textarea{font:inherit}
+button{cursor:pointer;border-radius:999px;padding:10px 18px;font-weight:600;border:1.5px solid var(--line);background:transparent;color:var(--blush)}
+button:hover{border-color:var(--blush-mute)}
+button:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--brass);border-color:var(--brass);color:var(--brass-ink);padding:15px 28px;font-size:17px}
+button.primary:hover{background:#EBB15A}
+button.safeword{background:var(--red);border-color:var(--red);color:#fff;font-size:18px;padding:13px 28px}
+button.link{padding:0;border:0;border-radius:0;background:none;color:inherit;font-weight:400;text-decoration:underline}
+.err{color:var(--warn);font-size:14px;margin:6px 0 0;min-height:1em}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:48px;align-items:center;padding:24px 0 56px}
+.lede{font-size:19px;line-height:1.6;color:var(--blush-mute);max-width:36ch;margin:26px 0 0}
+.stage{position:relative;min-height:380px}
+.screen{position:relative;width:78%;margin:0;background:var(--paper);color:var(--ink);border-radius:16px;padding:14px 0 18px;font:13.5px/1.7 var(--mono);box-shadow:0 0 0 1px rgba(0,0,0,.25),0 40px 90px -30px rgba(224,162,69,.45);min-height:200px;overflow:hidden}
+.screen .file{display:block;padding:0 18px 10px;margin-bottom:8px;border-bottom:1px solid var(--paper-line);color:var(--ink-mute);font-family:var(--sans);font-size:13px}
+.screen span.l{display:block;padding:0 18px;white-space:pre}
+.screen .a{background:var(--add);color:var(--add-fg)}.screen .d{background:var(--del);color:var(--del-fg)}.screen .h{color:var(--ink-mute)}
+.screen .caret{display:inline-block;width:.55em;height:1.1em;vertical-align:-.2em;background:var(--ink);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.seat{position:absolute;right:0;bottom:0;width:40%;max-width:230px;transform:scaleX(-1);filter:drop-shadow(0 24px 30px rgba(0,0,0,.45))}
+.quip{font:400 20px/1.35 var(--display);color:var(--blush);margin:22px 0 0;max-width:22ch}
+.lower{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:56px;align-items:start}
+.deal{background:var(--paper);color:var(--ink);border-radius:22px;padding:34px 34px 30px}
+.deal h2{color:var(--ink)}
+.deal .sub{color:var(--ink-mute);margin:0 0 22px}
+.deal a{color:var(--brass-deep)}
+.deal .err{color:var(--warn-paper)}
+.field{margin-bottom:18px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:14px}
+label{display:block;font-weight:600;font-size:15px;margin-bottom:6px}
+.deal input,.deal select{width:100%;padding:13px 14px;border:1.5px solid var(--paper-line);border-radius:12px;background:#fff;color:var(--ink);font-size:16px}
+.deal input:focus,.deal select:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 3px rgba(224,162,69,.32)}
+.deal input[aria-invalid=true]{border-color:var(--warn-paper)}
+.help{font-size:14px;color:var(--ink-mute);margin:8px 0 0}
+details.adv{margin:12px 0 0;font-size:15px}
+details.adv summary{cursor:pointer;color:var(--ink-mute)}
+details.adv .field{margin:12px 0 0}
+.notice{font-size:14px;color:var(--ink-mute);margin:6px 0 20px}
+.rules{margin:6px 0 0}
+.rules h2{margin-bottom:20px}
+.rules dl{margin:0;display:grid;gap:22px}
+.rules dt{font:400 22px/1.2 var(--display);color:var(--blush)}
+.rules dd{margin:4px 0 0;color:var(--blush-mute)}
+.runhead{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin:0 0 22px}
+.status{font-size:15px;font-weight:600;padding:7px 14px;border-radius:999px;background:var(--velvet-3);color:var(--blush)}
+.status[data-s=running]::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--brass);margin-right:8px;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.level{font-size:15px;color:var(--blush-mute)}
+#run-task{font-size:clamp(32px,5vw,60px);line-height:1.02;max-width:22ch}
+.repo{font-size:15px;color:var(--blush-mute);margin:12px 0 26px}
+.dark-input{display:flex;gap:10px;margin:0}
+.dark-input input{flex:1;min-width:0;padding:12px 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--velvet-2);color:var(--blush);font-size:16px}
+.dark-input input::placeholder{color:var(--blush-mute)}
+#keybox{max-width:560px;margin:0 0 6px}
+.after{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 44px;margin:0 0 24px}
+.after b{display:block;font:400 46px/1 var(--display);color:var(--blush);margin-top:4px}
+.after span{font-size:14px;color:var(--blush-mute)}
+.after a{display:inline-block;background:var(--brass);color:var(--brass-ink);text-decoration:none;font-weight:600;padding:11px 20px;border-radius:999px}
+.scrub{display:flex;align-items:center;gap:14px;margin:0 0 22px}
+.scrub input{flex:1;accent-color:var(--brass)}
+.scrub-at{font:13px var(--mono);color:var(--blush-mute)}
+.grid{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.4fr);gap:36px;align-items:start}
+.corner h2{font-size:24px;margin-bottom:14px;color:var(--blush)}
+.feed{display:flex;flex-direction:column;gap:14px;max-height:64vh;overflow:auto;padding-right:6px}
+.say{font:400 20px/1.4 var(--display);color:var(--blush)}
+.sys{font-size:14px;color:var(--blush-mute)}
+.note{align-self:flex-end;background:rgba(224,162,69,.16);color:var(--blush);border-radius:16px 16px 4px 16px;padding:8px 14px;font-size:15px;max-width:88%}
+.unlock{font-size:14px;font-weight:600;color:var(--brass)}
+#saybox{margin-top:18px}
+.tv{background:var(--paper);color:var(--ink);border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.25),0 40px 90px -36px rgba(224,162,69,.4);min-width:0}
+.tv-top{padding:14px 18px 10px;border-bottom:1px solid var(--paper-line)}
+.tv-top h2{font-size:20px;color:var(--ink);margin:0 0 10px}
+.files{display:flex;flex-wrap:wrap;gap:6px}
+.files button{font:13px var(--mono);padding:5px 12px;border-color:var(--paper-line);color:var(--ink);background:#fff}
+.files button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.commit{font:13px var(--mono);color:var(--ink-mute);margin:10px 0 0}
+pre.diff{margin:0;padding:12px 0 16px;font:13px/1.6 var(--mono);overflow:auto;max-height:64vh;white-space:pre}
+pre.diff span{display:block;padding:0 18px}
+pre.diff span.h:only-child{white-space:normal}
+pre.diff .a{background:var(--add);color:var(--add-fg)}pre.diff .d{background:var(--del);color:var(--del-fg)}pre.diff .h{color:var(--ink-mute)}
+.chair{position:fixed;right:16px;bottom:14px;width:clamp(48px,7vw,78px);height:auto;pointer-events:none;filter:drop-shadow(0 10px 14px rgba(0,0,0,.4))}
+footer{max-width:1180px;margin:0 auto;padding:0 24px 110px;font-size:13px;color:var(--blush-mute)}
+@media (max-width:900px){.hero,.lower,.grid{grid-template-columns:minmax(0,1fr)}.hero{gap:28px;padding-bottom:36px}.stage{min-height:330px}.lower{gap:40px}.deal{padding:26px 22px}.chair{display:none}}
+@media (max-width:520px){.row{grid-template-columns:minmax(0,1fr);gap:0}.screen{width:86%;font-size:12px}.seat{width:38%}.after{gap:14px 28px}.after b{font-size:38px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 `;
 
 // ---------- browser code ----------
@@ -133,8 +178,21 @@ function client(validate) {
   if (!m) return startScreen();
   return chair(m[1]);
 
+
+  // The start screen's one moment of motion: a diff typing itself on the little screen (all at once if motion is reduced).
+  function demo() {
+    const box = $("demo-lines"); if (!box) return;
+    const lines = [["h", "@@ -1,2 +1,4 @@"], ["d", "-# todo: write a real README"], ["a", "+# hello-world"], ["a", "+A tiny repo, finally explained."], ["a", "+(quc did this while you watched)"]];
+    const paint = (n, part) => { box.innerHTML = lines.slice(0, n).map(([c, t]) => `<span class="l ${c}">${esc(t)}</span>`).join("") + (part != null ? `<span class="l ${lines[n][0]}">${esc(part)}<i class="caret"></i></span>` : ""); };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return paint(lines.length);
+    let i = 0, j = 0;
+    const tick = () => { if (i >= lines.length) return paint(lines.length); j++; if (j > lines[i][1].length) { i++; j = 0; paint(i); return setTimeout(tick, 420); } paint(i, lines[i][1].slice(0, j)); setTimeout(tick, 34); };
+    setTimeout(tick, 600);
+  }
+
   function startScreen() {
     $("start").hidden = false;
+    demo();
     const cur = getLlm();
     const fill = (p, keep) => {
       const d = PRESETS[p];
@@ -269,8 +327,7 @@ export const PAGE = `<!doctype html>
 <title>quc</title>
 <meta name="description" content="Hand quc your repo and one line of task. It does the work. You sit in the chair and watch.">
 <link rel="canonical" href="https://quc.lol/">
-<meta name="theme-color" content="#f7f5f0" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141312" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#2A0F1C">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="quc">
 <meta property="og:url" content="https://quc.lol/">
@@ -284,28 +341,45 @@ export const PAGE = `<!doctype html>
 <meta name="twitter:title" content="quc: you sit, it codes">
 <meta name="twitter:description" content="Hand quc your repo and one line of task. It does the work. You sit in the chair and watch.">
 <meta name="twitter:image" content="https://quc.lol/og.png">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png?v=3" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=JetBrains+Mono&family=Young+Serif&display=swap">
+
 <style>${CSS}</style></head><body>
-<header><a class="brand" href="/"><img src="/chair.svg?v=noto" alt="">quc</a><span class="mute" style="font-size:14px">you sit, it codes</span></header>
+<header><a class="brand" href="/"><img src="/chair.svg?v=noto" alt="">quc</a><span class="tag">you sit, it codes</span></header>
 <main>
 <section id="start" hidden>
-<h1>Hand over your repo.<br>Take a seat.</h1>
-<p class="mute" style="max-width:620px">quc takes a public GitHub repo and one line of task, then does whatever it wants to your code while you watch from the corner. No approve buttons. No edits. You get a chair, a safeword, and a replay.</p>
-<form id="form" novalidate>
-<div class="field"><label for="provider">Your model provider</label>
+<div class="hero">
+<div>
+<h1>You sit.<br>It codes.</h1>
+<p class="lede">Hand over your repo and one line of task. quc does whatever it wants to your code while you watch from the corner. No approve buttons, no edits: you get a chair, a safeword and a replay.</p>
+</div>
+<div class="stage" aria-hidden="true">
+<figure class="screen"><span class="file">README.md</span><div id="demo-lines"></div></figure>
+<p class="quip">&ldquo;Sit tight. I&rsquo;ve got this, obviously.&rdquo;</p>
+<img class="seat" src="/chair.svg?v=noto" alt="">
+</div>
+</div>
+<div class="lower">
+<form id="form" class="deal" novalidate>
+<h2>Hand it over</h2>
+<p class="sub">Bring your own model key and a public GitHub repo.</p>
+<div class="row">
+<div class="field"><label for="provider">Model provider</label>
 <select id="provider"><option value="venice">Venice</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="custom">Other (any OpenAI-compatible API)</option></select></div>
 <div class="field"><label for="key">Your API key</label>
-<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key" aria-describedby="key-help key-err">
-<p class="mute help" id="key-help">quc runs on your own key. It stays in this browser and goes to your provider with each step; quc never stores it. <a id="getkey" href="https://venice.ai/settings/api" target="_blank" rel="noopener">Get a key</a> &middot; <button type="button" class="link" id="forget">Forget it</button></p>
+<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key" aria-describedby="key-help key-err"></div>
+</div>
+<p class="help" id="key-help">Your key stays in this browser and goes to your provider with each step; quc never stores it. <a id="getkey" href="https://venice.ai/settings/api" target="_blank" rel="noopener">Get a key</a> &middot; <button type="button" class="link" id="forget">Forget it</button></p>
 <details class="adv" id="adv"><summary>Models and endpoint</summary>
 <div class="field"><label for="base">Base URL (OpenAI-compatible, ends before /chat/completions)</label><input id="base" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1"></div>
 <div class="field"><label for="coder">Coding model (plans and rewrites files)</label><input id="coder" type="text" autocomplete="off" spellcheck="false" placeholder="model id"></div>
 <div class="field"><label for="persona">Voice model (does the smug narration)</label><input id="persona" type="text" autocomplete="off" spellcheck="false" placeholder="model id"></div>
 </details>
-<p class="err" id="key-err" role="alert"></p></div>
+<p class="err" id="key-err" role="alert"></p>
 <div class="field"><label for="repo">Public GitHub repo</label>
 <input id="repo" type="url" inputmode="url" autocomplete="off" placeholder="https://github.com/owner/name" aria-describedby="repo-err">
 <p class="err" id="repo-err" role="alert"></p></div>
@@ -315,33 +389,34 @@ export const PAGE = `<!doctype html>
 <p class="notice">Replays are public: anyone with the link can watch. quc only reads your repo. It never runs your code and never pushes anything; you leave with a patch, if you want it.</p>
 <button class="primary" id="go" type="submit">Hand it over</button>
 </form>
-<div class="rules">
-<div><b>The cage</b>It works on its own copy, fully unsupervised. Your repo is never touched.</div>
-<div><b>The chair</b>You watch every change land, live and read-only, while it talks down to you.</div>
-<div><b>The safeword</b>One button. Everything stops and its work is thrown away.</div>
-<div><b>The magic words</b>Say the right thing and it lets you speak, veto a file, or take the wheel.</div>
+<aside class="rules"><h2>House rules</h2><dl>
+<div><dt>The cage</dt><dd>It works on its own copy, fully unsupervised. Your repo is never touched.</dd></div>
+<div><dt>The chair</dt><dd>You watch every change land, live and read-only, while it talks down to you.</dd></div>
+<div><dt>The safeword</dt><dd>One button. Everything stops and its work is thrown away.</dd></div>
+<div><dt>The magic words</dt><dd>Say the right thing and it lets you speak, veto a file, or take the wheel.</dd></div>
+</dl></aside>
 </div>
 </section>
 <section id="run" hidden>
-<div class="bar"><span class="status" id="status">…</span><button class="safeword" id="safeword" hidden>Safeword</button><button id="share" type="button">Copy replay link</button><span class="mute" id="level" style="font-size:14px"></span></div>
-<form class="saybox" id="keybox" hidden style="max-width:560px;margin:0 0 4px"><input id="key2" type="password" autocomplete="off" spellcheck="false" placeholder="Your API key" aria-label="Your API key"><button class="primary" type="submit">Use my key</button></form>
+<div class="runhead"><span class="status" id="status">&hellip;</span><button class="safeword" id="safeword" hidden>Safeword</button><button id="share" type="button">Copy replay link</button><span class="level" id="level"></span></div>
+<form class="dark-input" id="keybox" hidden><input id="key2" type="password" autocomplete="off" spellcheck="false" placeholder="Your API key" aria-label="Your API key"><button class="primary" type="submit">Use my key</button></form>
 <p class="err" id="key2-err" role="alert"></p>
-<h1 id="run-task" style="font-size:clamp(24px,4.5vw,38px)">Loading…</h1>
-<p class="mute" style="font-size:14px">on <a id="run-repo" rel="noopener" target="_blank"></a></p>
+<h1 id="run-task">Loading&hellip;</h1>
+<p class="repo">on <a id="run-repo" rel="noopener" target="_blank"></a></p>
 <div class="after" id="after" hidden>
-<div><span class="mute">Files changed</span><b id="a-files">0</b></div><div><span class="mute">Lines added</span><b id="a-add">+0</b></div><div><span class="mute">Lines removed</span><b id="a-del">-0</b></div>
-<div><span class="mute">Nothing was run or pushed.</span><a id="a-patch" download="quc.patch" style="display:block;margin-top:6px;font-weight:600" hidden>Download the patch</a></div>
+<div><span>Files changed</span><b id="a-files">0</b></div><div><span>Lines added</span><b id="a-add">+0</b></div><div><span>Lines removed</span><b id="a-del">-0</b></div>
+<div><span>Nothing was run or pushed.</span><br><a id="a-patch" download="quc.patch" hidden>Download the patch</a></div>
 </div>
-<div class="scrub" id="scrub" hidden><label for="scrub-range" class="mute" style="font-size:14px">Replay</label><input type="range" id="scrub-range" min="0" step="1"><span class="mute" id="scrub-at" style="font:13px var(--mono)"></span></div>
+<div class="scrub" id="scrub" hidden><label for="scrub-range" class="mute" style="margin:0;font-weight:400">Replay</label><input type="range" id="scrub-range" min="0" step="1"><span class="scrub-at" id="scrub-at"></span></div>
 <div class="grid">
-<div class="panel"><h2>From the corner</h2><div class="feed" id="feed" aria-live="polite"></div>
-<form class="saybox" id="saybox" hidden><input id="say" type="text" maxlength="300" autocomplete="off" placeholder="Say something…" aria-label="Say something"><button type="submit">Say</button></form>
+<div class="corner"><h2>From the corner</h2><div class="feed" id="feed" aria-live="polite"></div>
+<form class="dark-input" id="saybox" hidden><input id="say" type="text" maxlength="300" autocomplete="off" placeholder="Say something&hellip;" aria-label="Say something"><button type="submit">Say</button></form>
 <p class="err" id="say-err"></p></div>
-<div class="panel"><h2>What it's doing to your code</h2><div class="files" id="files"></div><p class="commit" id="commit"></p><pre class="diff" id="diff"></pre></div>
+<div class="tv"><div class="tv-top"><h2>What it&rsquo;s doing to your code</h2><div class="files" id="files"></div><p class="commit" id="commit"></p></div><pre class="diff" id="diff"></pre></div>
 </div>
 </section>
 </main>
-<footer class="mute">Runs on your own key with any OpenAI-compatible provider (Venice, OpenRouter, OpenAI and others). Independent: not affiliated with any of them.</footer>
+<footer>Runs on your own key with any OpenAI-compatible provider (Venice, OpenRouter, OpenAI and others). Independent: not affiliated with any of them.</footer>
 <script type="module">
 ${validate}
 (${client})(validate);
