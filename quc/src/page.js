@@ -23,12 +23,15 @@ p{margin:0 0 14px}.mute{color:var(--mute)}
 form{max-width:560px;margin-top:20px}
 label{display:block;font-weight:600;margin-bottom:4px}
 input,button,textarea{font:inherit;color:var(--fg)}
-input[type=text],input[type=url]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+input[type=text],input[type=url],input[type=password]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 input[aria-invalid=true]{border-color:var(--warn)}
 button{padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 button.safeword{background:#c62828;border-color:#c62828;color:#fff;font-size:17px;padding:12px 20px}
 button:disabled{opacity:.5;cursor:default}
+button.link{padding:0;border:0;background:none;color:var(--accent);font-weight:400;text-decoration:underline}
+.help{font-size:14px;margin:4px 0 0}
+footer{max-width:1200px;margin:0 auto;padding:0 16px 140px;font-size:13px}
 .field{margin-bottom:16px}.err{color:var(--warn);font-size:14px;margin:4px 0 0;min-height:1em}
 .notice{padding:10px 12px;border-left:3px solid var(--accent);background:var(--card);font-size:14px}
 .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:28px 0;max-width:900px}
@@ -65,9 +68,15 @@ pre.diff .a{background:var(--add);color:var(--add-fg)}pre.diff .d{background:var
 
 function client(validate) {
   const $ = (id) => document.getElementById(id);
+  // Bring your own key: kept in this browser only (memory if storage is blocked), sent to quc with each request, which hands it to Venice.
+  const KEY = "quc_venice_key";
+  let memKey = "";
+  const getKey = () => { try { return memKey || localStorage.getItem(KEY) || ""; } catch { return memKey; } };
+  const setKey = (k) => { memKey = k; try { k ? localStorage.setItem(KEY, k) : localStorage.removeItem(KEY); } catch {} };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const api = async (path, opts = {}) => {
-    const r = await fetch(path, { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } }).catch(() => {
+    const key = getKey();
+    const r = await fetch(path, { ...opts, headers: { "content-type": "application/json", ...(key ? { "x-venice-key": key } : {}), ...(opts.headers || {}) } }).catch(() => {
       throw new Error(navigator.onLine === false ? "You're offline. quc needs the network to read a repo and to run." : "Couldn't reach quc. Check your connection and try again.");
     });
     const j = await r.json().catch(() => ({}));
@@ -84,18 +93,22 @@ function client(validate) {
 
   function startScreen() {
     $("start").hidden = false;
+    $("key").value = getKey();
+    $("forget").addEventListener("click", () => { setKey(""); $("key").value = ""; $("key-err").textContent = "Forgotten. It's gone from this browser."; });
     $("form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const repo = $("repo").value.trim(), task = $("task").value.trim(), errs = validate(repo, task);
-      for (const k of ["repo", "task"]) { $(k + "-err").textContent = errs[k] || ""; $(k).setAttribute("aria-invalid", !!errs[k]); }
-      if (Object.keys(errs).length) return $(errs.repo ? "repo" : "task").focus();
+      const key = $("key").value.trim(), repo = $("repo").value.trim(), task = $("task").value.trim(), errs = validate(repo, task);
+      if (!key) errs.key = "quc runs on your own Venice API key. Paste it here.";
+      for (const k of ["key", "repo", "task"]) { $(k + "-err").textContent = errs[k] || ""; $(k).setAttribute("aria-invalid", !!errs[k]); }
+      if (Object.keys(errs).length) return $(errs.key ? "key" : errs.repo ? "repo" : "task").focus();
+      setKey(key);
       const b = $("go"); b.disabled = true; b.textContent = "Taking your seat…";
       try {
         const j = await api("/api/runs", { method: "POST", body: JSON.stringify({ repo, task }) });
         location.assign("/run/" + j.id);
       } catch (e) {
         if (e.body?.id) return location.assign("/run/" + e.body.id);
-        $("task-err").textContent = e.message; b.disabled = false; b.textContent = "Hand it over";
+        $(e.body?.code === "key" ? "key-err" : "task-err").textContent = e.message; b.disabled = false; b.textContent = "Hand it over";
       }
     });
   }
@@ -150,6 +163,16 @@ function client(validate) {
       $("safeword").disabled = true;
       try { await api(`/api/runs/${id}/safeword`, { method: "POST", body: "{}" }); } finally { await refresh(); }
     });
+    // A run needs the owner's key on every step; if this browser doesn't have it (another device, or forgotten), ask for it here.
+    const needKey = (msg) => new Promise((done) => {
+      $("keybox").hidden = false; $("key2-err").textContent = msg || "";
+      $("key2").focus();
+      $("keybox").onsubmit = (e) => {
+        e.preventDefault();
+        const k = $("key2").value.trim(); if (!k) return;
+        setKey(k); $("key2").value = ""; $("keybox").hidden = true; $("key2-err").textContent = ""; done();
+      };
+    });
     $("saybox").addEventListener("submit", async (e) => {
       e.preventDefault();
       const text = $("say").value.trim(); if (!text) return;
@@ -173,7 +196,9 @@ function client(validate) {
       if (run.status !== "ended") {
         (async () => { while (run.status !== "ended") { await sleep(2000); await refresh().catch(() => {}); } })();
         while (owner && run.status !== "ended") {
-          try { await api(`/api/runs/${id}/step`, { method: "POST", body: "{}" }); } catch { await sleep(2000); }
+          if (!getKey()) await needKey("This run uses your Venice API key, and this browser doesn't have it. Paste it to keep going.");
+          try { await api(`/api/runs/${id}/step`, { method: "POST", body: "{}" }); }
+          catch (e) { if (e.body?.code === "key") await needKey(e.message); else await sleep(2000); }
           await refresh().catch(() => {});
           await sleep(300);
         }
@@ -216,6 +241,10 @@ export const PAGE = `<!doctype html>
 <h1>Hand over your repo.<br>Take a seat.</h1>
 <p class="mute" style="max-width:620px">quc takes a public GitHub repo and one line of task, then does whatever it wants to your code while you watch from the corner. No approve buttons. No edits. You get a chair, a safeword, and a replay.</p>
 <form id="form" novalidate>
+<div class="field"><label for="key">Your Venice API key</label>
+<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key" aria-describedby="key-help key-err">
+<p class="mute help" id="key-help">quc runs on your own key. It stays in this browser and goes to Venice with each step; quc never stores it. <a href="https://venice.ai/settings/api" target="_blank" rel="noopener">Get a key</a> &middot; <button type="button" class="link" id="forget">Forget it</button></p>
+<p class="err" id="key-err" role="alert"></p></div>
 <div class="field"><label for="repo">Public GitHub repo</label>
 <input id="repo" type="url" inputmode="url" autocomplete="off" placeholder="https://github.com/owner/name" aria-describedby="repo-err">
 <p class="err" id="repo-err" role="alert"></p></div>
@@ -234,6 +263,8 @@ export const PAGE = `<!doctype html>
 </section>
 <section id="run" hidden>
 <div class="bar"><span class="status" id="status">…</span><button class="safeword" id="safeword" hidden>Safeword</button><button id="share" type="button">Copy replay link</button><span class="mute" id="level" style="font-size:14px"></span></div>
+<form class="saybox" id="keybox" hidden style="max-width:560px;margin:0 0 4px"><input id="key2" type="password" autocomplete="off" spellcheck="false" placeholder="Your Venice API key" aria-label="Your Venice API key"><button class="primary" type="submit">Use my key</button></form>
+<p class="err" id="key2-err" role="alert"></p>
 <h1 id="run-task" style="font-size:clamp(24px,4.5vw,38px)">Loading…</h1>
 <p class="mute" style="font-size:14px">on <a id="run-repo" rel="noopener" target="_blank"></a></p>
 <div class="after" id="after" hidden>
@@ -249,6 +280,7 @@ export const PAGE = `<!doctype html>
 </div>
 </section>
 </main>
+<footer class="mute">Runs on models via the Venice API, with your own key. Independent. Not affiliated with Venice.</footer>
 <script type="module">
 ${validate}
 (${client})(validate);

@@ -130,14 +130,14 @@ test("a veto after the edit reverts it", async () => {
 
 // ---------- the Worker ----------
 
-const call = (path, { method = "GET", body, cookie, origin } = {}) => worker.fetch(new Request("https://quc.test" + path, {
+const call = (path, { method = "GET", body, cookie, origin, key } = {}) => worker.fetch(new Request("https://quc.test" + path, {
   method, body: body ? JSON.stringify(body) : undefined,
-  headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...(origin ? { origin } : {}) } }), env);
+  headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...(origin ? { origin } : {}), ...(key ? { "x-venice-key": key } : {}) } }), env);
 let env;
-beforeEach(() => { env = { KV: memoryStore(), REV: "t" }; globalThis.fetch = github; });
+beforeEach(() => { env = { KV: memoryStore(), REV: "t", ALLOW_OFFLINE: "1" }; globalThis.fetch = github; });
 
 test("health, page and chair render", async () => {
-  assert.deepEqual(await (await call("/api/health")).json(), { ok: true, rev: "t", live: false });
+  assert.deepEqual(await (await call("/api/health")).json(), { ok: true, rev: "t", byok: true });
   const page = await (await call("/")).text();
   assert.match(page, /Hand over your repo/); assert.match(page, /function validate/);
   assert.equal((await call("/run/abc123def0")).status, 200);
@@ -159,6 +159,52 @@ test("API: owner drives the run, others can only watch, the patch downloads", as
   assert.match(await p.text(), /quc was here/);
   const again = await (await call(`/api/runs/${id}?after=${view.events.length}`)).json();
   assert.equal(again.events.length, 0);
+});
+
+test("BYOK: without a key, starting and stepping are refused", async () => {
+  delete env.ALLOW_OFFLINE;
+  const body = { repo: "https://github.com/o/demo", task: "make the readme nicer" };
+  const no = await call("/api/runs", { method: "POST", body });
+  assert.equal(no.status, 401); assert.equal((await no.json()).code, "key");
+  assert.equal((await call("/api/runs", { method: "POST", body, key: "short" })).status, 401, "a key has to look like one");
+  const res = await call("/api/runs", { method: "POST", body, key: "visitor-key-123" });
+  assert.equal(res.status, 201);
+  const cookie = res.headers.get("set-cookie").split(";")[0];
+  const { id } = await res.json();
+  const step = await call(`/api/runs/${id}/step`, { method: "POST", body: {}, cookie });
+  assert.equal(step.status, 401); assert.equal((await step.json()).code, "key");
+});
+
+test("BYOK: the visitor's key is what reaches Venice, and a bound key is never used", async () => {
+  delete env.ALLOW_OFFLINE;
+  env.VENICE_API_KEY = "factory-key-should-not-be-used";
+  const seen = [];
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).startsWith("https://api.venice.ai/")) {
+      seen.push(opts.headers.authorization);
+      return Response.json({ choices: [{ message: { content: "Sit tight." } }] });
+    }
+    return github(url, opts);
+  };
+  const res = await call("/api/runs", { method: "POST", body: { repo: "https://github.com/o/demo", task: "make the readme nicer" }, key: "visitor-key-123" });
+  const cookie = res.headers.get("set-cookie").split(";")[0];
+  const { id } = await res.json();
+  await call(`/api/runs/${id}/step`, { method: "POST", body: {}, cookie, key: "visitor-key-123" });
+  assert.ok(seen.length >= 1);
+  assert.ok(seen.every((a) => a === "Bearer visitor-key-123"), seen.join(","));
+  assert.doesNotMatch(JSON.stringify([...env.KV.m.values()]), /visitor-key-123/, "the key is never stored");
+});
+
+test("BYOK: Venice refusing the key ends the run with a plain reason", async () => {
+  delete env.ALLOW_OFFLINE;
+  globalThis.fetch = async (url, opts) => String(url).startsWith("https://api.venice.ai/") ? new Response("no", { status: 401 }) : github(url, opts);
+  const res = await call("/api/runs", { method: "POST", body: { repo: "https://github.com/o/demo", task: "make the readme nicer" }, key: "bad-key-1234" });
+  const cookie = res.headers.get("set-cookie").split(";")[0];
+  const { id } = await res.json();
+  for (let i = 0; i < 3; i++) await call(`/api/runs/${id}/step`, { method: "POST", body: {}, cookie, key: "bad-key-1234" });
+  const view = await (await call(`/api/runs/${id}`)).json();
+  assert.equal(view.run.status, "ended");
+  assert.ok(view.events.some((e) => /turned your API key down/.test(e.data.text || "")));
 });
 
 test("API: daily cap per visitor", async () => {

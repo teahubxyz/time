@@ -4,11 +4,10 @@ import worker, { validate } from "../src/worker.js";
 
 const get = (path, env = {}, method = "GET") => worker.fetch(new Request("http://x" + path, { method }), env);
 
-test("health reports ok, the revision, and whether real models are bound", async () => {
+test("health reports ok, the revision, and that visitors bring their own key", async () => {
   const r = await get("/api/health", { REV: "abc" });
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { ok: true, rev: "abc", live: false });
-  assert.equal((await (await get("/api/health", { VENICE_API_KEY: "k" })).json()).live, true);
+  assert.deepEqual(await r.json(), { ok: true, rev: "abc", byok: true });
 });
 
 test("the page is responsive html, the motif is an svg, unknown paths 404", async () => {
@@ -18,6 +17,8 @@ test("the page is responsive html, the motif is an svg, unknown paths 404", asyn
   assert.match(html, /name="viewport" content="width=device-width/);
   assert.match(html, /<form id="form"/);
   assert.match(html, /Replays are public/);
+  assert.match(html, /<input id="key" type="password"/);
+  assert.match(html, /Not affiliated with Venice/);
   const svg = await get("/chair.svg");
   assert.equal(svg.headers.get("content-type"), "image/svg+xml");
   assert.match(await svg.text(), /^<svg/);

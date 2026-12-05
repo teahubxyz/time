@@ -96,7 +96,11 @@ export function llm(env) {
         messages: [{ role: "system", content: system }, { role: "user", content: user }],
         venice_parameters: { include_venice_system_prompt: false } }),
     });
-    if (!res.ok) throw Object.assign(new Error(`model ${model} answered ${res.status}`), { code: "model" });
+    if (!res.ok) {
+      const why = { 401: "Venice turned your API key down. Check it in the key box.", 402: "Your Venice balance ran dry. Top it up and run again.",
+        429: "Venice is rate-limiting your key. Give it a minute." }[res.status] || `model ${model} answered ${res.status}`;
+      throw Object.assign(new Error(why), { code: "model", status: res.status });
+    }
     const j = await res.json();
     return String(j.choices?.[0]?.message?.content ?? "");
   };

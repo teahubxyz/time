@@ -2,13 +2,22 @@
 
 Hand an agent your repo, sit in the chair, watch. Live at https://quc.yolopreneur.lol/ (spec: teahubxyz/time#220).
 
-One Cloudflare Worker, no dependencies, no build step. `npm start` serves it on :8787 (offline answers unless `VENICE_API_KEY`
-is set), `npm test` runs the tests, `npm run deploy` deploys (needs `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and
-`VENICE_API_KEY` for real models) and waits for `/api/health`.
+One Cloudflare Worker, no dependencies, no build step. `npm start` serves it on :8787 (offline answers unless you paste a key),
+`npm test` runs the tests, `npm run deploy` deploys (needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`) and waits for
+`/api/health`.
+
+## Bring your own key
+
+quc runs on the visitor's own Venice API key, Havre-style; no key of ours is bound. The key is typed on the start screen, kept
+in that browser's localStorage (memory if storage is blocked), and sent in the `x-venice-key` header on each request. The
+Worker refuses to start or step a run without one (401, `code: "key"`), hands it straight to Venice, and never stores or logs
+it. Steps run from the owner's browser, so a key never has to sit server-side between steps; if the owner opens the run
+somewhere without the key, the chair asks for it. Venice's own terms govern what the key is used for. Every surface says:
+*Independent. Not affiliated with Venice.*
 
 ## How a run works
 
-1. **Start**: a public GitHub URL and one line of task. One run at a time per visitor (a cookie), 5 runs a day each, 300 a
+1. **Start**: your Venice key, a public GitHub URL and one line of task. One run at a time per visitor (a cookie), 5 runs a day each, 300 a
    day in all (`RUNS_PER_DAY`, `RUNS_PER_DAY_ALL`).
 2. **The cage**: quc downloads the repo's tarball from GitHub and keeps the readable text files (caps: 15 MB download, 2,000
    files, 40 KB a file, 4 files changed, 10 minutes). Nothing from the repo is executed, and nothing is pushed anywhere.

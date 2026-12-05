@@ -2,15 +2,17 @@
 //   GET  /, /run/:id               the page (start screen, or the chair / replay)
 //   GET  /chair.svg                the chair-in-the-corner motif
 //   GET  /sw.js, /manifest.webmanifest, /favicon.svg, /icon-*.png, /og.png ...   standard issue (assets.js, from assets/)
-//   GET  /api/health               {ok, rev, live}   live: false when no model key is bound (offline demo answers)
-//   POST /api/runs                 {repo, task} -> {id}            sets the visitor cookie
+//   GET  /api/health               {ok, rev, byok: true}
+//   POST /api/runs                 {repo, task} -> {id}            sets the visitor cookie; needs x-venice-key
 //   GET  /api/runs/:id?after=N     {run, events, owner}             anyone with the link
-//   POST /api/runs/:id/step        advance one step                  owner only
+//   POST /api/runs/:id/step        advance one step                  owner only; needs x-venice-key
 //   POST /api/runs/:id/safeword    stop, throw the work away         owner only
 //   POST /api/runs/:id/say         {text}: talk from the chair       owner only
 //   GET  /api/runs/:id/patch       the run's changes as a unified diff
-// Bindings: KV (a KV namespace), VENICE_API_KEY (secret; without it the agent answers offline), REV, CODER_MODEL, PERSONA_MODEL,
-// RUNS_PER_DAY (per visitor, default 5), RUNS_PER_DAY_ALL (default 300).
+// Bring your own key: the visitor's Venice API key lives in their browser and arrives on each request that calls a model, in the
+// x-venice-key header. The Worker passes it straight to Venice and never stores or logs it; no key of ours is bound.
+// Bindings: KV (a KV namespace), REV, CODER_MODEL, PERSONA_MODEL, RUNS_PER_DAY (per visitor, default 5), RUNS_PER_DAY_ALL
+// (default 300), ALLOW_OFFLINE (dev and tests only: no key means canned offline answers instead of a 401).
 import { PAGE, CHAIR } from "./page.js";
 import { createRun, getRun, getEvents, publicRun, memoryStore } from "./runs.js";
 import { step, safeword, say, patch } from "./engine.js";
@@ -22,6 +24,14 @@ export { PAGE, CHAIR };
 const COOKIE = "quc_v";
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 const fallback = memoryStore();   // dev and tests only: a deployed Worker always has KV bound
+const NEED_KEY = "Bring your own Venice API key: paste it in the key box. It stays in your browser.";
+
+// The visitor's Venice key from the request, or "". Only its shape is checked here; Venice decides whether it's good.
+function keyOf(req) {
+  const k = (req.headers.get("x-venice-key") || "").trim();
+  return /^[\x21-\x7e]{8,256}$/.test(k) ? k : "";
+}
+const withKey = (env, key) => ({ ...env, VENICE_API_KEY: key });
 
 function visitorOf(req) {
   const m = (req.headers.get("cookie") || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]{16,64})`));
@@ -41,7 +51,8 @@ async function underCap(store, visitor, env) {
 async function api(req, env, url) {
   const store = env.KV || fallback;
   const path = url.pathname;
-  if (path === "/api/health") return json({ ok: true, rev: env.REV || "", live: !!env.VENICE_API_KEY });
+  if (path === "/api/health") return json({ ok: true, rev: env.REV || "", byok: true });
+  const key = keyOf(req);
   if (req.method === "POST") {
     const origin = req.headers.get("origin");
     if (origin && origin !== url.origin) return json({ error: "cross-site request" }, 403);
@@ -57,6 +68,7 @@ async function api(req, env, url) {
   if (path === "/api/runs" && req.method === "POST") {
     try {
       const repo = String(body.repo || "").trim(), task = String(body.task || "").trim();
+      if (!key && !env.ALLOW_OFFLINE) return json({ error: NEED_KEY, code: "key" }, 401, setCookie);
       const active = await store.get(`active:${visitor}`);
       if (!active && !(await underCap(store, visitor, env))) return json({ error: "That's enough for today. The chair needs a rest; come back tomorrow." }, 429, setCookie);
       const run = await createRun(store, { repo, task, visitor });
@@ -87,7 +99,10 @@ async function api(req, env, url) {
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
   if (!owner) return json({ error: "Only the one in the chair can do that." }, 403, setCookie);
   try {
-    if (action === "step") return json({ run: publicRun(await step(store, id, env)) });
+    if (action === "step") {
+      if (!key && !env.ALLOW_OFFLINE) return json({ error: NEED_KEY, code: "key" }, 401, setCookie);
+      return json({ run: publicRun(await step(store, id, withKey(env, key))) });
+    }
     if (action === "safeword") return json({ run: publicRun(await safeword(store, id)) });
     if (action === "say") return json({ reply: await say(store, id, body.text) });
   } catch (e) {

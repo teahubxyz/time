@@ -1,10 +1,11 @@
 // Run the Worker locally: `npm start` in quc/, then http://localhost:8787/
-// Without VENICE_API_KEY in the environment the agent gives canned offline answers; with it, it uses the real models.
+// Like production, the page sends your own Venice key with each request (paste it in the key box) and the agent uses the real
+// models; without a key, dev gives canned offline answers instead of asking for one (ALLOW_OFFLINE).
 import { createServer } from "node:http";
 import worker from "./src/worker.js";
 import { memoryStore } from "./src/runs.js";
 
-const env = { REV: "dev", KV: memoryStore(), VENICE_API_KEY: process.env.VENICE_API_KEY || "" };
+const env = { REV: "dev", KV: memoryStore(), ALLOW_OFFLINE: "1" };
 
 createServer(async (q, s) => {
   const chunks = [];
