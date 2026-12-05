@@ -50,3 +50,7 @@ service worker live in `assets/`, and `node assets/build.mjs` embeds them in `sr
 ## Pipeline
 
 `.github/workflows/quc.yml` deploys on pushes to `quc/**` on main, and `ci.yml` runs `npm test --prefix quc` on PRs.
+
+## Credits
+
+The chair is Noto Emoji U+1FA91 (🪑) by Google, Apache License 2.0 (https://github.com/googlefonts/noto-emoji); source in `assets/noto-chair.svg`.
