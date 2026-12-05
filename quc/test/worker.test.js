@@ -65,3 +65,22 @@ test("standard issue: manifest, icons, preview card and service worker are serve
     assert.ok(html.includes(tag), tag);
   assert.equal((await get("/toString")).status, 404);
 });
+
+test("the tour: /tour redirects, the player page and the live composition are served, fonts are binary", async () => {
+  const r = await get("/tour");
+  assert.equal(r.status, 301);
+  assert.equal(r.headers.get("location"), "http://x/tour/");
+  const page = await get("/tour/");
+  assert.match(page.headers.get("content-type"), /text\/html/);
+  const html = await page.text();
+  assert.match(html, /<hyperframes-player src="film\/index.html"/);
+  assert.match(html, /@hyperframes\/player@/);
+  const film = await (await get("/tour/film/index.html")).text();
+  assert.match(film, /hyperframe\.runtime\.iife\.js/);
+  assert.match(film, /data-composition-src="compositions\/end.html"/);
+  assert.match(await (await get("/tour/film/compositions/end.html")).text(), /Watch again/);
+  const font = await get("/tour/film/assets/fonts/young-serif.woff2");
+  assert.equal(font.headers.get("content-type"), "font/woff2");
+  assert.deepEqual([...new Uint8Array(await font.arrayBuffer()).slice(0, 4)], [0x77, 0x4f, 0x46, 0x32]);
+  assert.match(await (await get("/")).text(), /href="\/tour\/"/);
+});

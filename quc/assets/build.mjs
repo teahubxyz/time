@@ -3,7 +3,7 @@
 // Sources: favicon.svg, icon.svg, icon-maskable.svg, og.html (render them to PNGs first with the factory's render.mjs:
 // `node .agents/skills/standard-issue/render.mjs quc/assets`), manifest.webmanifest, sw.js. --check exits 1 if src/assets.js
 // is out of date (the tests run it).
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const here = (f) => fileURLToPath(new URL(f, import.meta.url));
@@ -23,6 +23,18 @@ for (const [path, [type, cache]] of Object.entries(FILES)) {
   const buf = readFileSync(here("." + path));
   const body = type === "image/png" ? buf.toString("base64") : buf.toString("utf8");
   out += `  ${JSON.stringify(path)}: [${JSON.stringify(type)}, ${JSON.stringify(cache)}, ${JSON.stringify(body)}],\n`;
+}
+// The tour (quc/tour/**: the live HyperFrames composition) is served under /tour/.
+const TOUR_TYPES = { ".html": ["text/html; charset=utf-8", "no-cache"], ".svg": ["image/svg+xml", "public, max-age=86400"], ".woff2": ["font/woff2", "public, max-age=31536000, immutable"] };
+const walk = (d) => readdirSync(d).sort().flatMap((n) => { const p = d + "/" + n; return statSync(p).isDirectory() ? walk(p) : [p]; });
+const tourDir = here("../tour");
+for (const file of walk(tourDir)) {
+  const ext = file.slice(file.lastIndexOf("."));
+  if (!TOUR_TYPES[ext]) continue;
+  const [type, cache] = TOUR_TYPES[ext];
+  const buf = readFileSync(file);
+  const body = ext === ".woff2" ? buf.toString("base64") : buf.toString("utf8");
+  out += `  ${JSON.stringify("/tour" + file.slice(tourDir.length))}: [${JSON.stringify(type)}, ${JSON.stringify(cache)}, ${JSON.stringify(body)}],\n`;
 }
 out += "};\n";
 const target = here("../src/assets.js");

@@ -66,6 +66,7 @@ button.link{padding:0;border:0;border-radius:0;background:none;color:inherit;fon
 .screen .caret{display:inline-block;width:.55em;height:1.1em;vertical-align:-.2em;background:var(--ink);animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 .seat{position:absolute;right:0;bottom:0;width:40%;max-width:230px;transform:scaleX(-1);filter:drop-shadow(0 24px 30px rgba(0,0,0,.45))}
+.tourlink{margin:22px 0 0;font-size:17px}.tourlink a{color:var(--brass);font-weight:600}
 .quip{font:400 20px/1.35 var(--display);color:var(--blush);margin:22px 0 0;max-width:22ch}
 .lower{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:56px;align-items:start}
 .deal{background:var(--paper);color:var(--ink);border-radius:22px;padding:34px 34px 30px}
@@ -356,6 +357,7 @@ export const PAGE = `<!doctype html>
 <div>
 <h1>You sit.<br>It codes.</h1>
 <p class="lede">Hand over your repo and one line of task. quc does whatever it wants to your code while you watch from the corner. No approve buttons, no edits: you get a chair, a safeword and a replay.</p>
+<p class="tourlink"><a href="/tour/">Watch the 16-second tour</a></p>
 </div>
 <div class="stage" aria-hidden="true">
 <figure class="screen"><span class="file">README.md</span><div id="demo-lines"></div></figure>

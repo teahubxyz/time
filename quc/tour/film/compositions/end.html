@@ -1,0 +1,38 @@
+<template>
+  <style>
+    @font-face { font-family: "Young Serif"; src: url("assets/fonts/young-serif.woff2") format("woff2"); font-weight: 400; }
+    @font-face { font-family: "Instrument Sans"; src: url("assets/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; }
+    #root { position: absolute; inset: 0; --velvet:#2A0F1C;--velvet-2:#381525;--velvet-3:#4A1E33;--blush:#F4DCD3;--blush-mute:#CBA9A2;--brass:#E0A245;--brass-ink:#2B1504;--paper:#FBF4EC;--paper-line:#E8D8CC;--ink:#2A1A16;--ink-mute:#76605A;--red:#E5484D;--add:#E3F3E5;--add-fg:#1D5A2D;--del:#FBE4E2;--del-fg:#8C2020; font-family: "Instrument Sans", sans-serif; color: var(--blush); }
+    #end-stats { position: absolute; left: 200px; top: 200px; display: flex; gap: 90px; }
+    #end-stats span { display: block; font-size: 28px; color: var(--blush-mute); }
+    #end-stats b { display: block; font: 400 110px/1 "Young Serif", serif; margin-top: 10px; }
+    #end-url { position: absolute; left: 196px; top: 470px; font: 400 200px/1 "Young Serif", serif; letter-spacing: -0.015em; }
+    #end-sub { position: absolute; left: 204px; top: 700px; font-size: 38px; color: var(--blush-mute); }
+    #end-btns { position: absolute; left: 200px; top: 800px; display: flex; gap: 24px; }
+    #end-btns button { font: 700 34px "Instrument Sans", sans-serif; height: 92px; padding: 0 52px; border-radius: 999px; cursor: pointer; }
+    #end-go { background: var(--brass); color: var(--brass-ink); border: 0; }
+    #end-again { background: transparent; color: var(--blush); border: 3px solid rgba(244,220,211,.35); }
+    #end-chair { position: absolute; right: 220px; top: 330px; width: 460px; height: 460px; }
+    #end-chair img { width: 100%; height: 100%; transform: scaleX(-1); }
+  </style>
+  <div id="root" data-composition-id="end" data-width="1920" data-height="1080">
+    <div id="end-stats" class="clip" data-start="0" data-duration="3"><div><span>Files changed</span><b>1</b></div><div><span>Lines added</span><b>+3</b></div><div><span>Lines removed</span><b>-1</b></div></div>
+    <h1 id="end-url" class="clip" data-start="0" data-duration="3">quc.lol</h1>
+    <p id="end-sub" class="clip" data-start="0" data-duration="3">Keep the patch, or say the safeword.</p>
+    <div id="end-btns" class="clip" data-start="0" data-duration="3"><button id="end-go" type="button">Hand it over</button><button id="end-again" type="button">Watch again</button></div>
+    <div id="end-chair" class="clip" data-start="0" data-duration="3"><img src="assets/chair.svg" alt="" /></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#end-stats", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.05);
+    tl.fromTo("#end-url", { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.3);
+    tl.fromTo("#end-sub", { opacity: 0 }, { opacity: 1, duration: 0.35 }, 0.6);
+    tl.fromTo("#end-btns", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.8);
+    tl.fromTo("#end-chair", { opacity: 0, x: 120 }, { opacity: 1, x: 0, duration: 0.6, ease: "back.out(1.4)" }, 0.4);
+    window.__timelines["end"] = tl;
+    // In the live tour these are real buttons (renders ignore clicks): go to the start page, or play the tour again.
+    const go = document.getElementById("end-go"), again = document.getElementById("end-again");
+    if (go) go.addEventListener("click", () => { try { window.top.location.href = "/"; } catch (e) {} });
+    if (again) again.addEventListener("click", () => { try { window.top.postMessage({ quc: "again" }, "*"); } catch (e) {} });
+  </script>
+</template>

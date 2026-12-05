@@ -1,0 +1,62 @@
+<template>
+  <style>
+    @font-face { font-family: "Young Serif"; src: url("assets/fonts/young-serif.woff2") format("woff2"); font-weight: 400; }
+    @font-face { font-family: "Instrument Sans"; src: url("assets/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; }
+    #root { position: absolute; inset: 0; --velvet:#2A0F1C;--velvet-2:#381525;--velvet-3:#4A1E33;--blush:#F4DCD3;--blush-mute:#CBA9A2;--brass:#E0A245;--brass-ink:#2B1504;--paper:#FBF4EC;--paper-line:#E8D8CC;--ink:#2A1A16;--ink-mute:#76605A;--red:#E5484D;--add:#E3F3E5;--add-fg:#1D5A2D;--del:#FBE4E2;--del-fg:#8C2020; font-family: "Instrument Sans", sans-serif; color: var(--blush); }
+    #ch-head { position: absolute; left: 120px; top: 90px; display: flex; gap: 24px; align-items: center; }
+    #ch-status { font-weight: 600; font-size: 28px; padding: 12px 26px; border-radius: 999px; background: var(--velvet-3); display: flex; align-items: center; gap: 14px; }
+    #ch-dot { width: 16px; height: 16px; border-radius: 50%; background: var(--brass); }
+    #ch-safe { font-weight: 700; font-size: 30px; padding: 16px 40px; border-radius: 999px; background: var(--red); color: #fff; }
+    #ch-task { position: absolute; left: 120px; top: 196px; width: 1700px; white-space: nowrap; font: 400 76px/1.02 "Young Serif", serif; }
+    #ch-repo { position: absolute; left: 124px; top: 304px; font-size: 28px; color: var(--blush-mute); }
+    #ch-feed { position: absolute; left: 120px; top: 390px; width: 600px; }
+    #ch-feed h3 { font: 400 40px "Young Serif", serif; margin-bottom: 26px; }
+    .ch-sys { font-size: 28px; color: var(--blush-mute); margin-bottom: 22px; line-height: 1.4; }
+    .ch-say { font: 400 36px/1.3 "Young Serif", serif; margin-bottom: 22px; }
+    #ch-tv { position: absolute; left: 790px; top: 390px; width: 1010px; height: 580px; background: var(--paper); border-radius: 30px; color: var(--ink); overflow: hidden; }
+    #ch-tvtop { padding: 26px 34px 18px; border-bottom: 2px solid var(--paper-line); }
+    #ch-tvtop h3 { font: 400 34px "Young Serif", serif; margin-bottom: 14px; }
+    #ch-file { display: inline-block; font: 28px "JetBrains Mono", monospace; padding: 6px 18px; border-radius: 999px; background: var(--ink); color: var(--paper); }
+    #ch-diff { padding: 16px 0; font: 28px/1.6 "JetBrains Mono", monospace; }
+    #ch-diff div { padding: 0 34px; white-space: pre; }
+    .ch-a { background: var(--add); color: var(--add-fg); } .ch-d { background: var(--del); color: var(--del-fg); } .ch-h { color: var(--ink-mute); }
+    #ch-commit { position: absolute; left: 34px; bottom: 22px; font: 28px "JetBrains Mono", monospace; color: var(--ink-mute); }
+  </style>
+  <div id="root" data-composition-id="chair" data-width="1920" data-height="1080">
+    <div id="ch-head" class="clip" data-start="0" data-duration="5.6"><span id="ch-status"><i id="ch-dot"></i>Working on your repo</span><span id="ch-safe">Safeword</span></div>
+    <h2 id="ch-task" class="clip" data-start="0" data-duration="5.6">Make the README less embarrassing</h2>
+    <p id="ch-repo" class="clip" data-start="0" data-duration="5.6">on github.com/you/your-repo</p>
+    <div id="ch-feed" class="clip" data-start="0" data-duration="5.6">
+      <h3>From the corner</h3>
+      <p class="ch-sys" id="ch-l1">Cloning your repo into the cage. Nothing in it gets run, only read.</p>
+      <p class="ch-say" id="ch-l2">&ldquo;Mine now. Sit tight.&rdquo;</p>
+      <p class="ch-sys" id="ch-l3">Plan: tidy the obvious thing first.</p>
+      <p class="ch-say" id="ch-l4">&ldquo;Chairs don&rsquo;t talk. Ask nicely.&rdquo;</p>
+    </div>
+    <div id="ch-tv" class="clip" data-start="0" data-duration="5.6">
+      <div id="ch-tvtop"><h3>What it&rsquo;s doing to your code</h3><span id="ch-file">README.md</span></div>
+      <div id="ch-diff">
+        <div class="ch-h" id="ch-d1">@@ -1,2 +1,4 @@</div>
+        <div class="ch-d" id="ch-d2">-# todo: write a real README</div>
+        <div class="ch-a" id="ch-d3">+# your-repo</div>
+        <div class="ch-a" id="ch-d4">+A tiny repo, finally explained.</div>
+        <div class="ch-a" id="ch-d5">+(quc did this while you watched)</div>
+      </div>
+      <p id="ch-commit">commit: make the README less embarrassing</p>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(["#ch-head", "#ch-task", "#ch-repo"], { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, stagger: 0.08, ease: "power3.out" }, 0.05);
+    tl.fromTo("#ch-dot", { opacity: 1 }, { opacity: 0.25, duration: 0.45, yoyo: true, repeat: 5, ease: "sine.inOut" }, 0.4);
+    tl.fromTo("#ch-feed h3", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 0.3);
+    tl.fromTo("#ch-tv", { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.35);
+    ["#ch-l1", "#ch-l2", "#ch-l3"].forEach((s, i) => tl.fromTo(s, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" }, 0.6 + i * 0.6));
+    ["#ch-d1", "#ch-d2", "#ch-d3", "#ch-d4", "#ch-d5"].forEach((s, i) => tl.fromTo(s, { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.25, ease: "power2.out" }, 2.1 + i * 0.28));
+    tl.fromTo("#ch-commit", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 3.6);
+    tl.fromTo("#ch-l4", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" }, 3.9);
+    tl.fromTo("#ch-safe", { scale: 1 }, { scale: 1.08, duration: 0.25, yoyo: true, repeat: 1, ease: "power2.inOut" }, 4.4);
+    tl.to(["#ch-head", "#ch-task", "#ch-repo", "#ch-feed", "#ch-tv"], { opacity: 0, duration: 0.25, ease: "power1.in" }, 5.3);
+    window.__timelines["chair"] = tl;
+  </script>
+</template>

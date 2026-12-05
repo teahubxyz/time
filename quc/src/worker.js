@@ -138,10 +138,12 @@ export default {
       return json({ error: "Something broke in the corner: " + String(e.message || e).slice(0, 200) }, 500);
     }
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405 });
-    const asset = Object.hasOwn(ASSETS, url.pathname) && ASSETS[url.pathname];
+    if (url.pathname === "/tour") return Response.redirect(url.origin + "/tour/", 301);
+    const key = url.pathname.endsWith("/") && url.pathname.startsWith("/tour/") ? url.pathname + "index.html" : url.pathname;
+    const asset = Object.hasOwn(ASSETS, key) && ASSETS[key];
     if (asset) {
       const [type, cache, body] = asset;
-      return new Response(type === "image/png" ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : body, { headers: { "content-type": type, "cache-control": cache } });
+      return new Response(type === "image/png" || type === "font/woff2" ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : body, { headers: { "content-type": type, "cache-control": cache } });
     }
     if (url.pathname === "/chair.svg") return new Response(CHAIR, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=3600" } });
     if (url.pathname === "/" || url.pathname === "/index.html" || /^\/run\/[\w-]+$/.test(url.pathname))

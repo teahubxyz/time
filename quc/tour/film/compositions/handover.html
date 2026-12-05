@@ -1,0 +1,49 @@
+<template>
+  <style>
+    @font-face { font-family: "Young Serif"; src: url("assets/fonts/young-serif.woff2") format("woff2"); font-weight: 400; }
+    @font-face { font-family: "Instrument Sans"; src: url("assets/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; }
+    #root { position: absolute; inset: 0; --velvet:#2A0F1C;--velvet-2:#381525;--velvet-3:#4A1E33;--blush:#F4DCD3;--blush-mute:#CBA9A2;--brass:#E0A245;--brass-ink:#2B1504;--paper:#FBF4EC;--paper-line:#E8D8CC;--ink:#2A1A16;--ink-mute:#76605A;--red:#E5484D;--add:#E3F3E5;--add-fg:#1D5A2D;--del:#FBE4E2;--del-fg:#8C2020; font-family: "Instrument Sans", sans-serif; }
+    #ho-say { position: absolute; left: 150px; top: 330px; width: 640px; font: 400 104px/1 "Young Serif", serif; color: var(--blush); }
+    #ho-sub { position: absolute; left: 154px; top: 600px; width: 560px; font-size: 34px; line-height: 1.45; color: var(--blush-mute); }
+    #ho-card { position: absolute; left: 870px; top: 150px; width: 900px; height: 780px; background: var(--paper); border-radius: 36px; padding: 56px 60px; color: var(--ink); }
+    #ho-card h2 { font: 400 54px/1.1 "Young Serif", serif; }
+    .ho-label { font-weight: 600; font-size: 28px; margin: 34px 0 10px; }
+    .ho-field { height: 78px; border: 2.5px solid var(--paper-line); border-radius: 18px; background: #fff; font-size: 30px; padding: 0 24px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; }
+    .ho-row { display: grid; grid-template-columns: 1fr 1.5fr; gap: 22px; }
+    .ho-type { display: inline-block; overflow: hidden; vertical-align: bottom; }
+    #ho-key-t { letter-spacing: 6px; font-size: 26px; }
+    #ho-btn { position: absolute; left: 60px; bottom: 56px; height: 86px; padding: 0 48px; border-radius: 999px; background: var(--brass); color: var(--brass-ink); font-weight: 700; font-size: 32px; display: flex; align-items: center; }
+    #ho-cursor { position: absolute; left: 0; top: 0; width: 64px; height: 64px; z-index: 5; }
+  </style>
+  <div id="root" data-composition-id="handover" data-width="1920" data-height="1080">
+    <h2 id="ho-say" class="clip" data-start="0" data-duration="4.2">Hand over your repo.</h2>
+    <p id="ho-sub" class="clip" data-start="0" data-duration="4.2">Bring any OpenAI-compatible key and one line of task.</p>
+    <div id="ho-card" class="clip" data-start="0" data-duration="4.2">
+      <h2>Hand it over</h2>
+      <div class="ho-row">
+        <div><p class="ho-label">Model provider</p><div class="ho-field">Venice</div></div>
+        <div><p class="ho-label">Your API key</p><div class="ho-field"><span class="ho-type" id="ho-key-t">&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;</span></div></div>
+      </div>
+      <p class="ho-label">Public GitHub repo</p>
+      <div class="ho-field"><span class="ho-type" id="ho-repo-t">https://github.com/you/your-repo</span></div>
+      <p class="ho-label">One line of task</p>
+      <div class="ho-field"><span class="ho-type" id="ho-task-t">Make the README less embarrassing</span></div>
+      <div id="ho-btn">Hand it over</div>
+    </div>
+    <svg id="ho-cursor" class="clip" data-start="0" data-duration="4.2" viewBox="0 0 44 44" aria-hidden="true"><path d="M6 4l26 16-11 2.4 6.6 12.6-5 2.6-6.6-12.6L8 33z" fill="#fff" stroke="#2A0F1C" stroke-width="2.4" stroke-linejoin="round" /></svg>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#ho-say", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.05);
+    tl.fromTo("#ho-sub", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.35);
+    tl.fromTo("#ho-card", { opacity: 0, y: 70 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.15);
+    tl.fromTo("#ho-key-t", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.45, ease: "steps(14)" }, 0.75);
+    tl.fromTo("#ho-repo-t", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.75, ease: "steps(32)" }, 1.3);
+    tl.fromTo("#ho-task-t", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.8, ease: "steps(33)" }, 2.15);
+    tl.fromTo("#ho-cursor", { x: 1500, y: 980, opacity: 0 }, { x: 1080, y: 885, opacity: 1, duration: 0.75, ease: "power2.inOut" }, 2.6);
+    tl.fromTo("#ho-btn", { scale: 1 }, { scale: 0.93, duration: 0.09, yoyo: true, repeat: 1, ease: "power1.inOut" }, 3.4);
+    tl.fromTo("#ho-btn", { backgroundColor: "#E0A245" }, { backgroundColor: "#F2C37A", duration: 0.12, yoyo: true, repeat: 1 }, 3.42);
+    tl.to(["#ho-say", "#ho-sub", "#ho-card", "#ho-cursor"], { opacity: 0, duration: 0.25, ease: "power1.in" }, 3.9);
+    window.__timelines["handover"] = tl;
+  </script>
+</template>
