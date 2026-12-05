@@ -126,7 +126,7 @@ function client(validate) {
   };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  const corner = document.createElement("img"); corner.src = "/chair.svg"; corner.alt = ""; corner.className = "chair"; document.body.append(corner);
+  const corner = document.createElement("img"); corner.src = "/chair.svg?v=noto"; corner.alt = ""; corner.className = "chair"; document.body.append(corner);
 
 
   const m = location.pathname.match(/^\/run\/([\w-]+)$/);
@@ -289,7 +289,7 @@ export const PAGE = `<!doctype html>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <style>${CSS}</style></head><body>
-<header><a class="brand" href="/"><img src="/chair.svg" alt="">quc</a><span class="mute" style="font-size:14px">you sit, it codes</span></header>
+<header><a class="brand" href="/"><img src="/chair.svg?v=noto" alt="">quc</a><span class="mute" style="font-size:14px">you sit, it codes</span></header>
 <main>
 <section id="start" hidden>
 <h1>Hand over your repo.<br>Take a seat.</h1>
