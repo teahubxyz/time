@@ -18,7 +18,9 @@ test("the page is responsive html, the motif is an svg, unknown paths 404", asyn
   assert.match(html, /<form id="form"/);
   assert.match(html, /Replays are public/);
   assert.match(html, /<input id="key" type="password"/);
-  assert.match(html, /Not affiliated with Venice/);
+  assert.match(html, /not affiliated with any of them/);
+  assert.match(html, /<select id="provider">/);
+  assert.match(html, /value="openrouter"/);
   const svg = await get("/chair.svg");
   assert.equal(svg.headers.get("content-type"), "image/svg+xml");
   assert.match(await svg.text(), /^<svg/);

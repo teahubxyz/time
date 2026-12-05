@@ -9,8 +9,9 @@
 //   POST /api/runs/:id/safeword    stop, throw the work away         owner only
 //   POST /api/runs/:id/say         {text}: talk from the chair       owner only
 //   GET  /api/runs/:id/patch       the run's changes as a unified diff
-// Bring your own key: the visitor's Venice API key lives in their browser and arrives on each request that calls a model, in the
-// x-venice-key header. The Worker passes it straight to Venice and never stores or logs it; no key of ours is bound.
+// Bring your own key, any OpenAI-compatible provider: the visitor's key (x-llm-key; x-venice-key still accepted), base URL
+// (x-llm-base, default Venice) and model names (x-llm-coder, x-llm-persona) live in their browser and arrive on each request
+// that calls a model. The Worker passes them straight to the provider and never stores or logs them; no key of ours is bound.
 // Bindings: KV (a KV namespace), REV, CODER_MODEL, PERSONA_MODEL, RUNS_PER_DAY (per visitor, default 5), RUNS_PER_DAY_ALL
 // (default 300), ALLOW_OFFLINE (dev and tests only: no key means canned offline answers instead of a 401).
 import { PAGE, CHAIR } from "./page.js";
@@ -24,14 +25,28 @@ export { PAGE, CHAIR };
 const COOKIE = "quc_v";
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 const fallback = memoryStore();   // dev and tests only: a deployed Worker always has KV bound
-const NEED_KEY = "Bring your own Venice API key: paste it in the key box. It stays in your browser.";
+const NEED_KEY = "Bring your own API key (Venice, OpenRouter, OpenAI or any OpenAI-compatible provider): paste it in the key box. It stays in your browser.";
 
-// The visitor's Venice key from the request, or "". Only its shape is checked here; Venice decides whether it's good.
-function keyOf(req) {
-  const k = (req.headers.get("x-venice-key") || "").trim();
-  return /^[\x21-\x7e]{8,256}$/.test(k) ? k : "";
+// A base URL quc may call: https, a real hostname (no IP literals, localhost or internal names), no credentials or query.
+export function okBase(s) {
+  let u;
+  try { u = new URL(s); } catch { return false; }
+  const h = u.hostname;
+  return u.protocol === "https:" && !u.username && !u.password && !u.search && !u.hash && h.includes(".")
+    && !/^[\d.]+$/.test(h) && !h.includes(":") && !/^\[/.test(h) && !/(^|\.)(localhost|local|internal|lan|home|arpa)$/i.test(h);
 }
-const withKey = (env, key) => ({ ...env, VENICE_API_KEY: key });
+const MODEL = /^[\w.:\/@+-]{1,120}$/;
+
+// The visitor's model settings from the request. Only shapes are checked here; the provider decides whether they're good.
+function llmOf(req) {
+  const h = (n) => (req.headers.get(n) || "").trim();
+  const key = h("x-llm-key") || h("x-venice-key"), base = h("x-llm-base"), coder = h("x-llm-coder"), persona = h("x-llm-persona");
+  if (base && !okBase(base)) return { error: "That base URL won't do: it needs https and a public hostname, like https://openrouter.ai/api/v1." };
+  if ((coder && !MODEL.test(coder)) || (persona && !MODEL.test(persona))) return { error: "A model name has characters it shouldn't." };
+  return { key: /^[\x21-\x7e]{8,512}$/.test(key) ? key : "", base, coder, persona };
+}
+const withLlm = (env, l) => ({ ...env, LLM_KEY: l.key, VENICE_API_KEY: "", LLM_BASE: l.base || "",
+  CODER_MODEL: l.coder || env.CODER_MODEL, PERSONA_MODEL: l.persona || env.PERSONA_MODEL });
 
 function visitorOf(req) {
   const m = (req.headers.get("cookie") || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]{16,64})`));
@@ -52,7 +67,9 @@ async function api(req, env, url) {
   const store = env.KV || fallback;
   const path = url.pathname;
   if (path === "/api/health") return json({ ok: true, rev: env.REV || "", byok: true });
-  const key = keyOf(req);
+  const llmCfg = llmOf(req);
+  if (llmCfg.error) return json({ error: llmCfg.error, code: "key" }, 400);
+  const key = llmCfg.key;
   if (req.method === "POST") {
     const origin = req.headers.get("origin");
     if (origin && origin !== url.origin) return json({ error: "cross-site request" }, 403);
@@ -101,7 +118,7 @@ async function api(req, env, url) {
   try {
     if (action === "step") {
       if (!key && !env.ALLOW_OFFLINE) return json({ error: NEED_KEY, code: "key" }, 401, setCookie);
-      return json({ run: publicRun(await step(store, id, withKey(env, key))) });
+      return json({ run: publicRun(await step(store, id, key ? withLlm(env, llmCfg) : env)) });
     }
     if (action === "safeword") return json({ run: publicRun(await safeword(store, id)) });
     if (action === "say") return json({ reply: await say(store, id, body.text) });

@@ -130,9 +130,9 @@ test("a veto after the edit reverts it", async () => {
 
 // ---------- the Worker ----------
 
-const call = (path, { method = "GET", body, cookie, origin, key } = {}) => worker.fetch(new Request("https://quc.test" + path, {
+const call = (path, { method = "GET", body, cookie, origin, key, llm = {} } = {}) => worker.fetch(new Request("https://quc.test" + path, {
   method, body: body ? JSON.stringify(body) : undefined,
-  headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...(origin ? { origin } : {}), ...(key ? { "x-venice-key": key } : {}) } }), env);
+  headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...(origin ? { origin } : {}), ...(key ? { "x-venice-key": key } : {}), ...llm } }), env);
 let env;
 beforeEach(() => { env = { KV: memoryStore(), REV: "t", ALLOW_OFFLINE: "1" }; globalThis.fetch = github; });
 
@@ -205,6 +205,39 @@ test("BYOK: Venice refusing the key ends the run with a plain reason", async () 
   const view = await (await call(`/api/runs/${id}`)).json();
   assert.equal(view.run.status, "ended");
   assert.ok(view.events.some((e) => /turned your API key down/.test(e.data.text || "")));
+});
+
+test("any provider: base URL and models from the request reach that endpoint, venice_parameters only go to Venice", async () => {
+  delete env.ALLOW_OFFLINE;
+  const seen = [];
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).startsWith("https://openrouter.ai/")) {
+      const b = JSON.parse(opts.body);
+      seen.push({ url: String(url), auth: opts.headers.authorization, model: b.model, venice: "venice_parameters" in b });
+      return Response.json({ choices: [{ message: { content: "Sit tight." } }] });
+    }
+    if (String(url).startsWith("https://api.venice.ai/")) throw new Error("should not call Venice");
+    return github(url, opts);
+  };
+  const llm = { "x-llm-key": "or-key-12345", "x-llm-base": "https://openrouter.ai/api/v1/", "x-llm-coder": "qwen/qwen3-coder", "x-llm-persona": "x-ai/grok-4" };
+  const res = await call("/api/runs", { method: "POST", body: { repo: "https://github.com/o/demo", task: "make the readme nicer" }, llm });
+  assert.equal(res.status, 201);
+  const cookie = res.headers.get("set-cookie").split(";")[0];
+  const { id } = await res.json();
+  await call(`/api/runs/${id}/step`, { method: "POST", body: {}, cookie, llm });
+  await call(`/api/runs/${id}/step`, { method: "POST", body: {}, cookie, llm });
+  assert.ok(seen.length >= 2);
+  assert.ok(seen.every((s) => s.url === "https://openrouter.ai/api/v1/chat/completions" && s.auth === "Bearer or-key-12345" && !s.venice));
+  assert.ok(seen.some((s) => s.model === "x-ai/grok-4") && seen.some((s) => s.model === "qwen/qwen3-coder"));
+});
+
+test("any provider: base URLs that aren't public https are refused", async () => {
+  const { okBase } = await import("../src/worker.js");
+  for (const ok of ["https://openrouter.ai/api/v1", "https://api.openai.com/v1", "https://api.groq.com/openai/v1"]) assert.ok(okBase(ok), ok);
+  for (const bad of ["http://openrouter.ai/api/v1", "https://127.0.0.1/v1", "https://localhost/v1", "https://[::1]/v1", "https://user:pw@x.ai/v1", "https://x.ai/v1?a=1", "https://router.internal/v1", "nonsense"])
+    assert.ok(!okBase(bad), bad);
+  const r = await call("/api/runs", { method: "POST", body: { repo: "https://github.com/o/demo", task: "make the readme nicer" }, llm: { "x-llm-key": "k-12345678", "x-llm-base": "https://10.0.0.1/v1" } });
+  assert.equal(r.status, 400);
 });
 
 test("API: daily cap per visitor", async () => {

@@ -8,8 +8,10 @@ One Cloudflare Worker, no dependencies, no build step. `npm start` serves it on 
 
 ## Bring your own key
 
-quc runs on the visitor's own Venice API key, Havre-style; no key of ours is bound. The key is typed on the start screen, kept
-in that browser's localStorage (memory if storage is blocked), and sent in the `x-venice-key` header on each request. The
+quc runs on the visitor's own API key, Havre-style, with any OpenAI-compatible provider: presets for Venice (default),
+OpenRouter and OpenAI, or any other base URL with your own model ids. No key of ours is bound. The settings are typed on the
+start screen, kept in that browser's localStorage (memory if storage is blocked), and sent with each request as `x-llm-key`,
+`x-llm-base`, `x-llm-coder` and `x-llm-persona` (`x-venice-key` still works). Base URLs must be https with a public hostname. The
 Worker refuses to start or step a run without one (401, `code: "key"`), hands it straight to Venice, and never stores or logs
 it. Steps run from the owner's browser, so a key never has to sit server-side between steps; if the owner opens the run
 somewhere without the key, the chair asks for it. Venice's own terms govern what the key is used for. Every surface says:

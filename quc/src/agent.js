@@ -84,21 +84,26 @@ export async function fetchRepo(repo, fetcher = fetch) {
 
 // ---------- models ----------
 
-const VENICE = "https://api.venice.ai/api/v1/chat/completions";
+// Any OpenAI-compatible provider: POST <base>/chat/completions with a Bearer key. Venice is the default base.
+export const DEFAULT_BASE = "https://api.venice.ai/api/v1";
 
 export function llm(env) {
-  if (!env.VENICE_API_KEY) return fakeLlm;
+  const key = env.LLM_KEY || env.VENICE_API_KEY;
+  if (!key) return fakeLlm;
+  const base = String(env.LLM_BASE || DEFAULT_BASE).replace(/\/+$/, "");
+  const venice = new URL(base).hostname === "api.venice.ai";
   return async ({ model, system, user, maxTokens = 2000, temperature = 0.4 }) => {
-    const res = await fetch(VENICE, {
+    const res = await fetch(base + "/chat/completions", {
       method: "POST",
-      headers: { authorization: `Bearer ${env.VENICE_API_KEY}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({ model, max_tokens: maxTokens, temperature,
         messages: [{ role: "system", content: system }, { role: "user", content: user }],
-        venice_parameters: { include_venice_system_prompt: false } }),
+        ...(venice ? { venice_parameters: { include_venice_system_prompt: false } } : {}) }),
     });
     if (!res.ok) {
-      const why = { 401: "Venice turned your API key down. Check it in the key box.", 402: "Your Venice balance ran dry. Top it up and run again.",
-        429: "Venice is rate-limiting your key. Give it a minute." }[res.status] || `model ${model} answered ${res.status}`;
+      const why = { 401: "Your provider turned your API key down. Check it in the key box.", 402: "Your provider balance ran dry. Top it up and run again.",
+        404: `Your provider doesn't know the model ${model} (or the base URL is wrong). Check the model names.`,
+        429: "Your provider is rate-limiting your key. Give it a minute." }[res.status] || `model ${model} answered ${res.status}`;
       throw Object.assign(new Error(why), { code: "model", status: res.status });
     }
     const j = await res.json();
