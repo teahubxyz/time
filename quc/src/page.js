@@ -30,7 +30,7 @@ export const CHAIR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 1
 </g></svg>`;
 
 const CSS = `
-:root{--velvet:#2A0F1C;--velvet-2:#381525;--velvet-3:#4A1E33;--blush:#F4DCD3;--blush-mute:#CBA9A2;--brass:#E0A245;--brass-ink:#2B1504;--brass-deep:#8E540F;--paper:#FBF4EC;--paper-line:#E8D8CC;--ink:#2A1A16;--ink-mute:#76605A;--line:rgba(244,220,211,.16);--red:#E5484D;--add:#E3F3E5;--add-fg:#1D5A2D;--del:#FBE4E2;--del-fg:#8C2020;--warn:#FFA3A3;--warn-paper:#B42318;
+:root{--velvet:#121A33;--velvet-2:#1B2648;--velvet-3:#28365F;--blush:#F4DCD3;--blush-mute:#B4BAD6;--brass:#E0A245;--brass-ink:#2B1504;--brass-deep:#8E540F;--paper:#FBF4EC;--paper-line:#E8D8CC;--ink:#2A1A16;--ink-mute:#76605A;--line:rgba(244,220,211,.16);--red:#E5484D;--add:#E3F3E5;--add-fg:#1D5A2D;--del:#FBE4E2;--del-fg:#8C2020;--warn:#FFA3A3;--warn-paper:#B42318;
 --display:"Young Serif",ui-serif,Georgia,serif;--sans:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
 html{background:var(--velvet);color-scheme:dark}
@@ -328,7 +328,7 @@ export const PAGE = `<!doctype html>
 <title>quc</title>
 <meta name="description" content="Hand quc your repo and one line of task. It does the work. You sit in the chair and watch.">
 <link rel="canonical" href="https://quc.lol/">
-<meta name="theme-color" content="#2A0F1C">
+<meta name="theme-color" content="#121A33">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="quc">
 <meta property="og:url" content="https://quc.lol/">
@@ -342,7 +342,7 @@ export const PAGE = `<!doctype html>
 <meta name="twitter:title" content="quc: you sit, it codes">
 <meta name="twitter:description" content="Hand quc your repo and one line of task. It does the work. You sit in the chair and watch.">
 <meta name="twitter:image" content="https://quc.lol/og.png">
-<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
+<link rel="icon" href="/favicon.svg?v=4" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png?v=3" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 <link rel="manifest" href="/manifest.webmanifest">

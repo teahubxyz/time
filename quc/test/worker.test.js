@@ -79,6 +79,8 @@ test("the tour: /tour redirects, the player page and the live composition are se
   assert.match(film, /hyperframe\.runtime\.iife\.js/);
   assert.match(film, /data-composition-src="compositions\/end.html"/);
   assert.match(await (await get("/tour/film/compositions/end.html")).text(), /Watch again/);
+  assert.match(await (await get("/tour/film/compositions/end.html")).text(), /quc: "go"/);
+  assert.match(html, /quc === "go"\) location\.href = "\/"/);
   const font = await get("/tour/film/assets/fonts/young-serif.woff2");
   assert.equal(font.headers.get("content-type"), "font/woff2");
   assert.deepEqual([...new Uint8Array(await font.arrayBuffer()).slice(0, 4)], [0x77, 0x4f, 0x46, 0x32]);

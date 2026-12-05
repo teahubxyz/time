@@ -3,18 +3,18 @@
 <title>quc: the tour</title>
 <meta name="description" content="Sixteen seconds of quc: hand over your repo, sit in the chair, keep the patch or say the safeword.">
 <link rel="canonical" href="https://quc.lol/tour/">
-<meta name="theme-color" content="#2A0F1C">
+<meta name="theme-color" content="#121A33">
 <meta property="og:type" content="video.other"><meta property="og:site_name" content="quc"><meta property="og:url" content="https://quc.lol/tour/">
 <meta property="og:title" content="quc: the tour"><meta property="og:description" content="Sixteen seconds of quc. You sit, it codes.">
 <meta property="og:image" content="https://quc.lol/og.png"><meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="quc: the tour"><meta name="twitter:image" content="https://quc.lol/og.png">
 <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3"><link rel="manifest" href="/manifest.webmanifest">
 <style>
-html,body{margin:0;height:100%;background:#2A0F1C;color:#F4DCD3;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+html,body{margin:0;height:100%;background:#121A33;color:#F4DCD3;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
 hyperframes-player{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,177.778vh);height:min(100vh,56.25vw);display:block}
 .k{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:center;z-index:9;pointer-events:none}
 .k>*{pointer-events:auto}
-.k a{color:#F4DCD3;text-decoration:none;font-weight:600;padding:8px 14px;border-radius:999px;background:rgba(42,15,28,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.k a{color:#F4DCD3;text-decoration:none;font-weight:600;padding:8px 14px;border-radius:999px;background:rgba(18,26,51,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .k button{font:600 15px inherit;color:#2B1504;background:#E0A245;border:0;border-radius:999px;padding:9px 16px;cursor:pointer}
 .k button[hidden]{display:none}
 :focus-visible{outline:2px solid #E0A245;outline-offset:3px}
@@ -31,7 +31,7 @@ hyperframes-player{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%
   P.addEventListener("ended", () => { AGAIN.hidden = false; });
   P.addEventListener("play", () => { AGAIN.hidden = true; });
   AGAIN.addEventListener("click", replay);
-  addEventListener("message", (e) => { if (e.origin === location.origin && e.data && e.data.quc === "again") replay(); });
+  addEventListener("message", (e) => { if (e.origin === location.origin && e.data && e.data.quc === "again") replay(); if (e.origin === location.origin && e.data && e.data.quc === "go") location.href = "/"; });
   if ("serviceWorker" in navigator) addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
 }
 </script>
