@@ -1,6 +1,6 @@
 # quc
 
-Hand an agent your repo, sit in the chair, watch. Live at https://quc.yolopreneur.lol/ (spec: teahubxyz/time#220).
+Hand an agent your repo, sit in the chair, watch. Live at https://quc.lol/ (also https://quc.yolopreneur.lol/; spec: teahubxyz/time#220).
 
 One Cloudflare Worker, no dependencies, no build step. `npm start` serves it on :8787 (offline answers unless you paste a key),
 `npm test` runs the tests, `npm run deploy` deploys (needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`) and waits for

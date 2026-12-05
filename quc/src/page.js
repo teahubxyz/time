@@ -214,22 +214,22 @@ export const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>quc</title>
 <meta name="description" content="Hand quc your repo and one line of task. It does the work. You sit in the chair and watch.">
-<link rel="canonical" href="https://quc.yolopreneur.lol/">
+<link rel="canonical" href="https://quc.lol/">
 <meta name="theme-color" content="#f7f5f0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141312" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="quc">
-<meta property="og:url" content="https://quc.yolopreneur.lol/">
+<meta property="og:url" content="https://quc.lol/">
 <meta property="og:title" content="quc: you sit, it codes">
 <meta property="og:description" content="Hand quc your repo and one line of task. It does the work. You sit in the chair and watch.">
-<meta property="og:image" content="https://quc.yolopreneur.lol/og.png">
+<meta property="og:image" content="https://quc.lol/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="quc: Hand over your repo. Take a seat. A diff, and a chair in the corner. quc.yolopreneur.lol">
+<meta property="og:image:alt" content="quc: Hand over your repo. Take a seat. A diff, and a chair in the corner. quc.lol">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="quc: you sit, it codes">
 <meta name="twitter:description" content="Hand quc your repo and one line of task. It does the work. You sit in the chair and watch.">
-<meta name="twitter:image" content="https://quc.yolopreneur.lol/og.png">
+<meta name="twitter:image" content="https://quc.lol/og.png">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">

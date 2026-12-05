@@ -59,7 +59,7 @@ test("standard issue: manifest, icons, preview card and service worker are serve
   assert.equal(sw.headers.get("cache-control"), "no-cache");
   assert.match(await sw.text(), /startsWith\("\/api\/"\)/);
   const html = await (await get("/")).text();
-  for (const tag of ['rel="manifest"', 'property="og:image" content="https://quc.yolopreneur.lol/og.png"', 'name="twitter:card" content="summary_large_image"', "viewport-fit=cover", 'register("/sw.js")'])
+  for (const tag of ['rel="manifest"', 'property="og:image" content="https://quc.lol/og.png"', 'name="twitter:card" content="summary_large_image"', "viewport-fit=cover", 'register("/sw.js")'])
     assert.ok(html.includes(tag), tag);
   assert.equal((await get("/toString")).status, 404);
 });
