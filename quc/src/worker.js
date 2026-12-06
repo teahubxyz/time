@@ -144,7 +144,7 @@ export default {
     const asset = Object.hasOwn(ASSETS, key) && ASSETS[key];
     if (asset) {
       const [type, cache, body] = asset;
-      return new Response(type === "image/png" || type === "font/woff2" ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : body, { headers: { "content-type": type, "cache-control": cache } });
+      return new Response(type === "image/png" || type === "font/woff2" || type === "video/mp4" ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : body, { headers: { "content-type": type, "cache-control": cache } });
     }
     if (url.pathname === "/chair.svg") return new Response(CHAIR, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=3600" } });
     if (url.pathname === "/" || url.pathname === "/index.html" || /^\/run\/[\w-]+$/.test(url.pathname))

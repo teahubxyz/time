@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>quc tour handoff</title><meta name="robots" content="noindex">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#121A33;color:#F4DCD3;font:17px/1.5 system-ui,sans-serif;text-align:center;padding:24px}a{color:#E0A245}</style></head>
+<body><p id="msg">Fetching the tour video&hellip;</p>
+<script>
+// Opened from a composer that can't fetch other sites (e.g. x.com): fetch the tour MP4 here and hand it back to the
+// opener as a file. Only an x.com opener receives it; anyone else just gets a download link.
+(async () => {
+  const msg = document.getElementById("msg");
+  try {
+    const buf = await (await fetch("/tour/quc-tour.mp4")).arrayBuffer();
+    if (window.opener) {
+      window.opener.postMessage({ quc: "tour-mp4", name: "quc-tour.mp4", type: "video/mp4", buf }, "https://x.com", [buf]);
+      msg.textContent = "Sent the tour video to your post. This tab can close.";
+      setTimeout(() => window.close(), 1200);
+    } else {
+      msg.innerHTML = '<a href="/tour/quc-tour.mp4" download>Download the tour video</a>';
+    }
+  } catch (e) { msg.textContent = "Couldn't fetch the video: " + e.message; }
+})();
+</script></body></html>

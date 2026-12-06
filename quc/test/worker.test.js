@@ -92,3 +92,10 @@ test("/favicon.ico points at the bare chair", async () => {
   assert.equal(r.status, 301);
   assert.match(r.headers.get("location"), /\/favicon-32\.png/);
 });
+
+test("the tour MP4 is served as video", async () => {
+  const r = await get("/tour/quc-tour.mp4");
+  assert.equal(r.headers.get("content-type"), "video/mp4");
+  const head = new Uint8Array(await r.arrayBuffer()).slice(4, 8);
+  assert.equal(String.fromCharCode(...head), "ftyp");
+});
