@@ -67,9 +67,11 @@ button.link{padding:0;border:0;border-radius:0;background:none;color:inherit;fon
 @keyframes blink{50%{opacity:0}}
 .seat{position:absolute;right:0;top:118px;width:32%;max-width:190px;transform:scaleX(-1);filter:drop-shadow(0 24px 30px rgba(0,0,0,.45))}
 .tourlink{margin:22px 0 0;font-size:17px}.tourlink a{color:var(--brass);font-weight:600}
-.stage.playing{min-height:0}.stage.playing>.screen,.stage.playing>.quip,.stage.playing>.seat{display:none}
-.stage hyperframes-player{display:block;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:var(--velvet);box-shadow:0 0 0 1px rgba(244,220,211,.12),0 40px 90px -30px rgba(224,162,69,.45)}
-.tourctl{margin:14px 0 0;font-size:15px}.tourctl .link{color:var(--blush-mute)}
+.tourbox{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:64px 16px 24px;background:rgba(8,11,24,.9);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.tourbox[hidden]{display:none}
+.tourbox hyperframes-player{display:block;width:min(100%,calc((100vh - 96px) * 16 / 9));aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:var(--velvet);box-shadow:0 0 0 1px rgba(244,220,211,.12),0 40px 120px -30px rgba(0,0,0,.85)}
+.tourbox .x{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));font:600 15px var(--sans);color:var(--blush);background:rgba(244,220,211,.08);border:1px solid rgba(244,220,211,.3);border-radius:999px;padding:9px 16px;cursor:pointer}
+.tourbox .x:hover{background:rgba(244,220,211,.16)}
 .quip{font:400 20px/1.35 var(--display);color:var(--blush);margin:22px 0 0;white-space:nowrap}
 .lower{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:56px;align-items:start}
 .deal{background:var(--paper);color:var(--ink);border-radius:22px;padding:34px 34px 30px}
@@ -194,21 +196,24 @@ function client(validate) {
     setTimeout(tick, 600);
   }
 
-  // "Watch the tour" plays the live HyperFrames tour right in the hero instead of sending you to /tour/. The click is the
-  // tap browsers ask for before sound, so Estelle and the music play. Cmd/ctrl-click still opens /tour/ in a new tab.
+  // "Watch the tour" opens the live HyperFrames tour full-window over the page, with the player's controls, instead of
+  // sending you to /tour/. The click is the tap browsers ask for before sound, so Estelle and the music play.
+  // Close, Esc or a click outside the video closes it. Cmd/ctrl-click still opens /tour/ in a new tab.
   function inlineTour() {
-    const go = $("tour-go"), stage = $("stage"); if (!go || !stage) return;
+    const go = $("tour-go"), box = $("tourbox"); if (!go || !box) return;
     let P = null;
     const close = () => {
       if (P) { try { P.pause(); } catch {} P.remove(); P = null; }
-      stage.classList.remove("playing"); stage.setAttribute("aria-hidden", "true"); $("tour-ctl").hidden = true; go.focus();
+      box.hidden = true; document.body.style.overflow = ""; go.focus();
     };
     const open = () => {
       P = document.createElement("hyperframes-player");
-      for (const a of ["autoplay", "interactive", "disable-click-to-play"]) P.setAttribute(a, "");
+      for (const a of ["autoplay", "controls", "interactive", "disable-click-to-play"]) P.setAttribute(a, "");
       P.setAttribute("src", "/tour/film/index.html");
-      stage.prepend(P); stage.classList.add("playing"); stage.removeAttribute("aria-hidden"); $("tour-ctl").hidden = false;
+      box.append(P); box.hidden = false; document.body.style.overflow = "hidden"; $("tour-close").focus();
     };
+    box.addEventListener("click", (e) => { if (e.target === box) close(); });
+    addEventListener("keydown", (e) => { if (e.key === "Escape" && !box.hidden) close(); });
     go.addEventListener("click", (ev) => {
       if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button) return;
       ev.preventDefault();
@@ -402,8 +407,8 @@ export const PAGE = `<!doctype html>
 <figure class="screen"><span class="file">README.md</span><div id="demo-lines"></div></figure>
 <p class="quip">&ldquo;Sit tight. I&rsquo;ve got this, obviously.&rdquo;</p>
 <img class="seat" src="/chair.svg?v=noto" alt="">
-<p class="tourctl" id="tour-ctl" hidden><button type="button" class="link" id="tour-close">Back to the demo</button></p>
 </div>
+<div class="tourbox" id="tourbox" role="dialog" aria-modal="true" aria-label="The quc tour" hidden><button type="button" class="x" id="tour-close">Close</button></div>
 </div>
 <div class="lower">
 <form id="form" class="deal" novalidate>
