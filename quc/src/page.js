@@ -392,10 +392,10 @@ export const PAGE = `<!doctype html>
 <button class="primary" id="go" type="submit">Hand it over</button>
 </form>
 <aside class="rules"><h2>House rules</h2><dl>
-<div><dt>The cage</dt><dd>It works on its own copy, fully unsupervised. Your repo is never touched.</dd></div>
+<div><dt>Your code</dt><dd>It gets a copy of your code and the run of it, unsupervised. The original is never touched.</dd></div>
 <div><dt>The chair</dt><dd>You watch every change land, live and read-only, while it talks down to you.</dd></div>
 <div><dt>The safeword</dt><dd>One button. Everything stops and its work is thrown away.</dd></div>
-<div><dt>The magic words</dt><dd>Say the right thing and it lets you speak, veto a file, or take the wheel.</dd></div>
+<div><dt>Getting a word in</dt><dd>You start out only watching. Pay attention: it sometimes lets slip what to say to earn a note, then a veto, then the wheel.</dd></div>
 </dl></aside>
 </div>
 </section>

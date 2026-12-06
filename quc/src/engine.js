@@ -31,7 +31,7 @@ const MOCK = [
 
 export async function startStep(store, run, env, fetcher) {
   await setStatus(store, run, "running");
-  await addEvent(store, run.id, "system", { text: `Cloning ${run.repo} into the cage. Nothing in it gets run, only read.` });
+  await addEvent(store, run.id, "system", { text: `Cloning ${run.repo}. Nothing in it gets run, only read.` });
   const repo = await fetchRepo(run.repo, fetcher);
   await putWork(store, run.id, { files: repo.files, tree: repo.tree, edits: {} });
   const line = await narrate(llm(env), env, `You just grabbed ${run.repo} (${repo.tree.length} files) to do this task: "${run.task}". Gloat about taking over, briefly.`);

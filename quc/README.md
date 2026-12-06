@@ -21,7 +21,7 @@ somewhere without the key, the chair asks for it. Venice's own terms govern what
 
 1. **Start**: your Venice key, a public GitHub URL and one line of task. One run at a time per visitor (a cookie), 5 runs a day each, 300 a
    day in all (`RUNS_PER_DAY`, `RUNS_PER_DAY_ALL`).
-2. **The cage**: quc downloads the repo's tarball from GitHub and keeps the readable text files (caps: 15 MB download, 2,000
+2. **Your code**: quc downloads the repo's tarball from GitHub and keeps the readable text files (caps: 15 MB download, 2,000
    files, 40 KB a file, 4 files changed, 10 minutes). Nothing from the repo is executed, and nothing is pushed anywhere.
 3. **Steps**: the chair page calls `POST /api/runs/:id/step` again and again; each call does one thing (clone, plan, rewrite
    one file, wrap up), so every request stays short. A coding model (`CODER_MODEL`, default Qwen3 Coder via Venice) plans and
