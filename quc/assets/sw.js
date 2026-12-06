@@ -1,7 +1,7 @@
 // quc's service worker (standard issue): the page opens offline and says what needs the network; /api/ is never cached.
 // The page is fetched network-first (fresh whenever there's a network, the cached copy offline); the motif and icons come
 // from the cache first and are refreshed in the background. Bump CACHE when the SHELL list changes.
-const CACHE = "quc-v9";   // v3: the viewing-room redesign
+const CACHE = "quc-v10";   // v3: the viewing-room redesign
 const SHELL = ["/", "/chair.svg", "/manifest.webmanifest", "/favicon.svg", "/favicon-32.png", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
