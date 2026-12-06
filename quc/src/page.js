@@ -357,7 +357,7 @@ export const PAGE = `<!doctype html>
 <div class="hero">
 <div>
 <h1>You sit.<br>It codes.</h1>
-<p class="lede">Hand over your repo and one line of task. quc does whatever it wants to your code while you watch from the corner. No approve buttons, no edits: you get a chair, a safeword and a replay.</p>
+<p class="lede">Hand over your repo and one line of task. Quc does whatever it wants to your code while you watch from the corner. No approve buttons, no edits: you get a chair, a safeword and a replay.</p>
 <p class="tourlink"><a href="/tour/">Watch the 16-second tour</a></p>
 </div>
 <div class="stage" aria-hidden="true">
@@ -389,7 +389,7 @@ export const PAGE = `<!doctype html>
 <div class="field"><label for="task">One line of task</label>
 <input id="task" type="text" autocomplete="off" maxlength="200" placeholder="Make the README less embarrassing" aria-describedby="task-err">
 <p class="err" id="task-err" role="alert"></p></div>
-<p class="notice">Replays are public: anyone with the link can watch. quc only reads your repo. It never runs your code and never pushes anything; you leave with a patch, if you want it.</p>
+<p class="notice">Replays are public: anyone with the link can watch. Quc only reads your repo. It never runs your code and never pushes anything; you leave with a patch, if you want it.</p>
 <button class="primary" id="go" type="submit">Hand it over</button>
 </form>
 <aside class="rules"><h2>House rules</h2><dl>
