@@ -1,7 +1,7 @@
 // quc's service worker (standard issue): the page opens offline and says what needs the network; /api/ is never cached.
 // The page is fetched network-first (fresh whenever there's a network, the cached copy offline); the motif and icons come
 // from the cache first and are refreshed in the background. Bump CACHE when the SHELL list changes.
-const CACHE = "quc-v10";   // v3: the viewing-room redesign
+const CACHE = "quc-v11";   // v3: the viewing-room redesign
 const SHELL = ["/", "/chair.svg", "/manifest.webmanifest", "/favicon.svg", "/favicon-32.png", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -18,6 +18,8 @@ function keep(key, res) {
 self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+  // media and the composer handoff always come from the network: cached copies served stale videos and break byte ranges
+  if (req.headers.has("range") || /\.(mp4|mp3)$/.test(url.pathname) || url.pathname === "/tour/handoff.html") return;
   if (req.mode === "navigate") {
     // every page is the same document (the client reads the path), so the cached / stands in for any of them offline
     e.respondWith(fetch(req).then((res) => keep(url.pathname === "/" ? "/" : url.origin + url.pathname, res))
