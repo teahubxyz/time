@@ -67,6 +67,9 @@ button.link{padding:0;border:0;border-radius:0;background:none;color:inherit;fon
 @keyframes blink{50%{opacity:0}}
 .seat{position:absolute;right:0;top:118px;width:32%;max-width:190px;transform:scaleX(-1);filter:drop-shadow(0 24px 30px rgba(0,0,0,.45))}
 .tourlink{margin:22px 0 0;font-size:17px}.tourlink a{color:var(--brass);font-weight:600}
+.stage.playing{min-height:0}.stage.playing>.screen,.stage.playing>.quip,.stage.playing>.seat{display:none}
+.stage hyperframes-player{display:block;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:var(--velvet);box-shadow:0 0 0 1px rgba(244,220,211,.12),0 40px 90px -30px rgba(224,162,69,.45)}
+.tourctl{margin:14px 0 0;font-size:15px}.tourctl .link{color:var(--blush-mute)}
 .quip{font:400 20px/1.35 var(--display);color:var(--blush);margin:22px 0 0;white-space:nowrap}
 .lower{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:56px;align-items:start}
 .deal{background:var(--paper);color:var(--ink);border-radius:22px;padding:34px 34px 30px}
@@ -191,9 +194,44 @@ function client(validate) {
     setTimeout(tick, 600);
   }
 
+  // "Watch the tour" plays the live HyperFrames tour right in the hero instead of sending you to /tour/. The click is the
+  // tap browsers ask for before sound, so Estelle and the music play. Cmd/ctrl-click still opens /tour/ in a new tab.
+  function inlineTour() {
+    const go = $("tour-go"), stage = $("stage"); if (!go || !stage) return;
+    let P = null;
+    const close = () => {
+      if (P) { try { P.pause(); } catch {} P.remove(); P = null; }
+      stage.classList.remove("playing"); stage.setAttribute("aria-hidden", "true"); $("tour-ctl").hidden = true; go.focus();
+    };
+    const open = () => {
+      P = document.createElement("hyperframes-player");
+      for (const a of ["autoplay", "interactive", "disable-click-to-play"]) P.setAttribute(a, "");
+      P.setAttribute("src", "/tour/film/index.html");
+      stage.prepend(P); stage.classList.add("playing"); stage.removeAttribute("aria-hidden"); $("tour-ctl").hidden = false;
+    };
+    go.addEventListener("click", (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button) return;
+      ev.preventDefault();
+      if (P) { P.currentTime = 0; P.play(); return; }
+      if (customElements.get("hyperframes-player")) return open();
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/@hyperframes/player@0.10.15/dist/hyperframes-player.global.js";
+      s.onload = open; s.onerror = () => { location.href = "/tour/"; };
+      document.head.append(s);
+    });
+    $("tour-close").addEventListener("click", close);
+    // the film's end card: "Watch again" replays here, "Hand it over" closes the tour and goes to the form
+    addEventListener("message", (e) => {
+      if (e.origin !== location.origin || !e.data || !P) return;
+      if (e.data.quc === "again") { P.currentTime = 0; P.play(); }
+      if (e.data.quc === "go") { close(); $("form").scrollIntoView({ behavior: "smooth", block: "start" }); $("key").focus({ preventScroll: true }); }
+    });
+  }
+
   function startScreen() {
     $("start").hidden = false;
     demo();
+    inlineTour();
     const cur = getLlm();
     const fill = (p, keep) => {
       const d = PRESETS[p];
@@ -358,12 +396,13 @@ export const PAGE = `<!doctype html>
 <div>
 <h1>You sit.<br>It codes.</h1>
 <p class="lede">Hand over your repo and one line of task. Quc does whatever it wants to your code while you watch from the corner. No approve buttons, no edits: you get a chair, a safeword and a replay.</p>
-<p class="tourlink"><a href="/tour/">Watch the 16-second tour</a></p>
+<p class="tourlink"><a id="tour-go" href="/tour/">Watch the 16-second tour</a></p>
 </div>
-<div class="stage" aria-hidden="true">
+<div class="stage" id="stage" aria-hidden="true">
 <figure class="screen"><span class="file">README.md</span><div id="demo-lines"></div></figure>
 <p class="quip">&ldquo;Sit tight. I&rsquo;ve got this, obviously.&rdquo;</p>
 <img class="seat" src="/chair.svg?v=noto" alt="">
+<p class="tourctl" id="tour-ctl" hidden><button type="button" class="link" id="tour-close">Back to the demo</button></p>
 </div>
 </div>
 <div class="lower">

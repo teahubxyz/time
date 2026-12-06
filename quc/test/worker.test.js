@@ -115,3 +115,12 @@ test("media answers byte ranges (iPhone Safari needs them)", async () => {
   assert.match(r.headers.get("content-range"), /^bytes 0-7\/\d+$/);
   assert.equal(String.fromCharCode(...new Uint8Array(await r.arrayBuffer()).slice(4, 8)), "ftyp");
 });
+
+test("the tour waits for a tap (so it plays with sound), and the homepage can play it in the hero", async () => {
+  const tour = await (await get("/tour/")).text();
+  assert.match(tour, /id="go"/);
+  assert.doesNotMatch(tour, /<hyperframes-player[^>]*\bmuted\b/);
+  const home = await (await get("/")).text();
+  assert.match(home, /id="tour-go" href="\/tour\/"/);
+  assert.match(home, /function inlineTour/);
+});
