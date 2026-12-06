@@ -351,7 +351,7 @@ export const PAGE = `<!doctype html>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=JetBrains+Mono&family=Young+Serif&display=swap">
 
 <style>${CSS}</style></head><body>
-<header><a class="brand" href="/"><img src="/chair.svg?v=noto" alt="">quc</a><span class="tag">you sit, it codes</span></header>
+<header><a class="brand" href="/"><img src="/chair.svg?v=noto" alt="">quc</a><span class="tag">You sit. It codes.</span></header>
 <main>
 <section id="start" hidden>
 <div class="hero">
