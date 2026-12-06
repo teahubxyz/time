@@ -9,7 +9,7 @@
 (async () => {
   const msg = document.getElementById("msg");
   try {
-    const buf = await (await fetch("/tour/quc-tour.mp4")).arrayBuffer();
+    const buf = await (await fetch("/tour/quc-tour.mp4?v=" + Date.now(), { cache: "no-store" })).arrayBuffer();
     if (window.opener) {
       window.opener.postMessage({ quc: "tour-mp4", name: "quc-tour.mp4", type: "video/mp4", buf }, "https://x.com", [buf]);
       msg.textContent = "Sent the tour video to your post. This tab can close.";

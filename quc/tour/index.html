@@ -17,10 +17,11 @@ hyperframes-player{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%
 .k a{color:#F4DCD3;text-decoration:none;font-weight:600;padding:8px 14px;border-radius:999px;background:rgba(18,26,51,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .k button{font:600 15px inherit;color:#2B1504;background:#E0A245;border:0;border-radius:999px;padding:9px 16px;cursor:pointer}
 .k button[hidden]{display:none}
+.k #snd{background:rgba(18,26,51,.55);color:#F4DCD3;border:1px solid rgba(244,220,211,.35);margin-right:8px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 :focus-visible{outline:2px solid #E0A245;outline-offset:3px}
 </style></head><body>
 <hyperframes-player src="film/index.html" autoplay muted interactive disable-click-to-play></hyperframes-player>
-<div class="k"><a href="/">quc</a><button type="button" id="again" hidden>Play the tour again</button></div>
+<div class="k"><a href="/">quc</a><span><button type="button" id="snd" aria-pressed="false">Sound on</button><button type="button" id="again" hidden>Play the tour again</button></span></div>
 <script src="https://cdn.jsdelivr.net/npm/@hyperframes/player@0.10.15/dist/hyperframes-player.global.js"></script>
 <script>
 {
@@ -31,6 +32,9 @@ hyperframes-player{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%
   P.addEventListener("ended", () => { AGAIN.hidden = false; });
   P.addEventListener("play", () => { AGAIN.hidden = true; });
   AGAIN.addEventListener("click", replay);
+  // Browsers only autoplay muted; one tap turns Alba and the music on (and restarts if the tour already ended).
+  const SND = document.getElementById("snd");
+  SND.addEventListener("click", () => { const on = P.muted; P.muted = !on; SND.textContent = on ? "Sound off" : "Sound on"; SND.setAttribute("aria-pressed", String(on)); if (on && !AGAIN.hidden) replay(); });
   addEventListener("message", (e) => { if (e.origin === location.origin && e.data && e.data.quc === "again") replay(); if (e.origin === location.origin && e.data && e.data.quc === "go") location.href = "/"; });
   if ("serviceWorker" in navigator) addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
 }

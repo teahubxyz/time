@@ -144,7 +144,20 @@ export default {
     const asset = Object.hasOwn(ASSETS, key) && ASSETS[key];
     if (asset) {
       const [type, cache, body] = asset;
-      return new Response(type === "image/png" || type === "font/woff2" || type === "video/mp4" ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : body, { headers: { "content-type": type, "cache-control": cache } });
+      const binary = type === "image/png" || type === "font/woff2" || type === "video/mp4" || type === "audio/mpeg";
+      if (!binary) return new Response(body, { headers: { "content-type": type, "cache-control": cache } });
+      const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+      const headers = { "content-type": type, "cache-control": cache, "accept-ranges": "bytes" };
+      // Media needs byte ranges: iPhone Safari won't play audio or video from a plain 200.
+      const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") || "");
+      if (m && (m[1] || m[2])) {
+        const size = bytes.length;
+        let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+        let end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+        if (start >= size || start > end) return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
+        return new Response(bytes.slice(start, end + 1), { status: 206, headers: { ...headers, "content-range": `bytes ${start}-${end}/${size}` } });
+      }
+      return new Response(bytes, { headers });
     }
     if (url.pathname === "/chair.svg") return new Response(CHAIR, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=3600" } });
     if (url.pathname === "/" || url.pathname === "/index.html" || /^\/run\/[\w-]+$/.test(url.pathname))

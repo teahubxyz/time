@@ -99,3 +99,19 @@ test("the tour MP4 is served as video", async () => {
   const head = new Uint8Array(await r.arrayBuffer()).slice(4, 8);
   assert.equal(String.fromCharCode(...head), "ftyp");
 });
+
+test("the tour has sound: Alba's lines and the bed are served as audio", async () => {
+  const film = await (await get("/tour/film/index.html")).text();
+  assert.match(film, /<audio id="vo-1"[^>]*src="assets\/audio\/v1\.mp3"/);
+  assert.match(film, /<audio id="bed"/);
+  const r = await get("/tour/film/assets/audio/v1.mp3");
+  assert.equal(r.headers.get("content-type"), "audio/mpeg");
+  assert.match(await (await get("/tour/")).text(), /id="snd"/);
+});
+
+test("media answers byte ranges (iPhone Safari needs them)", async () => {
+  const r = await worker.fetch(new Request("http://x/tour/quc-tour.mp4", { headers: { range: "bytes=0-7" } }), {});
+  assert.equal(r.status, 206);
+  assert.match(r.headers.get("content-range"), /^bytes 0-7\/\d+$/);
+  assert.equal(String.fromCharCode(...new Uint8Array(await r.arrayBuffer()).slice(4, 8)), "ftyp");
+});
