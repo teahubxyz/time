@@ -342,8 +342,9 @@ export const PAGE = `<!doctype html>
 <meta name="twitter:title" content="quc: you sit, it codes">
 <meta name="twitter:description" content="Hand quc your repo and one line of task. It does the work. You sit in the chair and watch.">
 <meta name="twitter:image" content="https://quc.lol/og.png">
-<link rel="icon" href="/favicon.svg?v=4" type="image/svg+xml">
-<link rel="icon" href="/favicon-32.png?v=3" sizes="32x32" type="image/png">
+<link rel="icon" href="/favicon-32.png?v=5" sizes="32x32" type="image/png">
+<link rel="icon" href="/favicon.svg?v=5" type="image/svg+xml">
+<link rel="shortcut icon" href="/favicon.ico?v=5">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

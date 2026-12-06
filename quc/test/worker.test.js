@@ -86,3 +86,9 @@ test("the tour: /tour redirects, the player page and the live composition are se
   assert.deepEqual([...new Uint8Array(await font.arrayBuffer()).slice(0, 4)], [0x77, 0x4f, 0x46, 0x32]);
   assert.match(await (await get("/")).text(), /href="\/tour\/"/);
 });
+
+test("/favicon.ico points at the bare chair", async () => {
+  const r = await get("/favicon.ico");
+  assert.equal(r.status, 301);
+  assert.match(r.headers.get("location"), /\/favicon-32\.png/);
+});

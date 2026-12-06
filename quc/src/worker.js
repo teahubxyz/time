@@ -138,6 +138,7 @@ export default {
       return json({ error: "Something broke in the corner: " + String(e.message || e).slice(0, 200) }, 500);
     }
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405 });
+    if (url.pathname === "/favicon.ico") return Response.redirect(url.origin + "/favicon-32.png?v=5", 301); // browsers that ask for /favicon.ico get the bare chair
     if (url.pathname === "/tour") return Response.redirect(url.origin + "/tour/", 301);
     const key = url.pathname.endsWith("/") && url.pathname.startsWith("/tour/") ? url.pathname + "index.html" : url.pathname;
     const asset = Object.hasOwn(ASSETS, key) && ASSETS[key];
