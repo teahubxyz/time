@@ -1,5 +1,9 @@
 // pip.moe: drawing a pip. Shared by the chat (app.js) and the landing page (landing.js); the shapes come from pip.js.
-import { glyph, isEmoji, showsEmoji, called, seeded } from "./pip.js";
+import { glyph, isEmoji, showsEmoji, called, seeded, INK } from "./pip.js";
+
+const dark = typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+/** The colour to paint a pip: its own, except that black follows the page and turns near-white in the dark. */
+export const tint = (c) => (dark && c === INK ? "#ecedef" : c);
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const KIND_ICON = { image: "🎨", video: "🎬", music: "🎵", tts: "🗣️", asr: "👂", embedding: "🧮", upscale: "🔍", inpaint: "🖌️", text: "💬" };
@@ -30,12 +34,12 @@ export function drawDot(svg, tree, root, { px = 320, labels = false, depth = Inf
   for (const e of edges) {
     const a = at.get(e.from), b = at.get(e.to), d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d, gap = a.r * 1.12;
-    h += `<line class="link" data-from="${esc(e.from)}" data-to="${esc(e.to)}" style="--c:${tree.pips[e.to].color}" x1="${(a.x + ux * gap).toFixed(4)}" y1="${(a.y + uy * gap).toFixed(4)}" x2="${(b.x - ux * gap).toFixed(4)}" y2="${(b.y - uy * gap).toFixed(4)}"/>`;
+    h += `<line class="link" data-from="${esc(e.from)}" data-to="${esc(e.to)}" style="--c:${tint(tree.pips[e.to].color)}" x1="${(a.x + ux * gap).toFixed(4)}" y1="${(a.y + uy * gap).toFixed(4)}" x2="${(b.x - ux * gap).toFixed(4)}" y2="${(b.y - uy * gap).toFixed(4)}"/>`;
   }
   for (const n of nodes) {
     const p = tree.pips[n.name], rp = n.r * unit;
     const cls = `pip ${n.mix ? "mix" : "leaf"}${n.depth === 0 ? " root" : ""}${n.parents.length > 1 ? " shared" : ""}`;
-    h += `<g class="${cls}" data-name="${esc(n.name)}" data-key="${esc(n.name)}" style="--c:${p.color};--eye:${eyeOf(p.color)}" transform="translate(${n.x.toFixed(4)} ${n.y.toFixed(4)}) scale(${n.r.toFixed(4)})">`;
+    h += `<g class="${cls}" data-name="${esc(n.name)}" data-key="${esc(n.name)}" style="--c:${tint(p.color)};--eye:${eyeOf(tint(p.color))}" transform="translate(${n.x.toFixed(4)} ${n.y.toFixed(4)}) scale(${n.r.toFixed(4)})">`;
     h += `<title>${esc(called(n.name))}${n.mix ? ` (${p.kids.length} inside)` : ""}${n.parents.length > 1 ? ` · in ${n.parents.map(called).join(" and ")}` : ""}</title><circle class="halo" r="1"/><g class="body">`;
     if (showsEmoji(tree, n.name) && rp >= 5) h += `<circle class="hit" r="1"/>${noto(n.name, 1.02)}`;
     else {
@@ -111,7 +115,7 @@ export function flipCard(el, tree, root, { px = 40, depth = Infinity, animate = 
       const src = animate && !noAnim.has(seq) ? `/emoji/${seq}.webp` : `/emoji/${seq}.png`;
       front.innerHTML = `<img class="emo-img" src="${src}" data-seq="${seq}" data-e="${esc(root)}" alt="" width="${px}" height="${px}" draggable="false">`;
       front.firstElementChild.addEventListener("error", notoFailed);
-    } else front.innerHTML = `<i class="pdot" style="--c:${p.color}"></i>`;
+    } else front.innerHTML = `<i class="pdot" style="--c:${tint(p.color)}"></i>`;
   }
   drawDot(el.querySelector(".back svg"), tree, root, { px, depth });
 }

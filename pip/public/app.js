@@ -1,9 +1,9 @@
 // pip.moe: the page. The pure parts (shape, notation, layout, one turn of thinking) live in pip.js.
 import {
-  STARTER, PALETTE, LIMITS, MODEL, normalize, parse, print, rows, parentsOf, dfsOrder, nextColor, nextName,
+  STARTER, PALETTE, INK, LIMITS, MODEL, normalize, parse, print, rows, parentsOf, dfsOrder, nextColor, nextName,
   encodeShare, decodeShare, think, demoReply, seeded, stripThink, isName, isEmoji, showsEmoji, called, NEW_PIPS, TEMPLATES,
 } from "./pip.js";
-import { drawDot, flipCard, linkStates, noAnim, luminance, KIND_ICON } from "./dot.js";
+import { drawDot, flipCard, linkStates, tint, noAnim, luminance, KIND_ICON } from "./dot.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -117,7 +117,7 @@ const S = {
   fold: new Set(),       // rows of the list that are folded shut, by key
   chats: [],
   cur: "",
-  cfg: { provider: "venice", key: "", base: "", model: "", ...store.get("pip.cfg", {}) },
+  cfg: { provider: "venice", key: "", base: "", model: "", accent: "pip", ...store.get("pip.cfg", {}) },
   models: store.get("pip.catalog", { provider: "", ids: [], info: {} }),
   attach: [],
   busy: null,
@@ -245,8 +245,9 @@ function renderAll() {
 function applyAccent() {
   const st = document.documentElement.style;
   const props = ["--accent", "--accent-hover", "--accent-soft", "--mine", "--on-accent", "--on-mine"];
-  if (S.cfg.accent !== "pip") { props.forEach((p) => st.removeProperty(p)); return; }
   const hex = S.tree.pips[S.tree.root].color;
+  // black and white is the page's own look, and a black pip asks for the same
+  if (S.cfg.accent !== "pip" || hex === INK) { props.forEach((p) => st.removeProperty(p)); return; }
   const n = parseInt(hex.slice(1), 16), rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   const on = luminance(hex) > 0.3 ? "#121216" : "#ffffff";
   const hover = "#" + rgb.map((v) => Math.round(v * 0.86).toString(16).padStart(2, "0")).join("");
@@ -267,6 +268,8 @@ function renderDots() {
  *  what the pip is (how many it picks, or its model and senses), and while pip thinks, how much weight it got. */
 function renderRails() {
   const caps = capsFor(S.tree);
+  const mine = S.tree.pips[S.tree.root].color;
+  $("#rootColors").innerHTML = [INK, ...PALETTE.slice(0, 7)].map((c) => `<button class="swatch" role="radio" data-root-color="${c}" style="--c:${tint(c)}" aria-checked="${c === mine}" aria-label="${c === INK ? "Black" : c}"></button>`).join("");
   $("#rails").innerHTML = rows(S.tree, S.tree.root, { folded: S.fold }).map((r) => {
     const p = S.tree.pips[r.name];
     const guides = r.depth ? r.guides.map((on) => `<span class="rg${on ? " on" : ""}"></span>`).join("") + `<span class="rg elbow${r.last ? " last" : ""}"></span>` : "";
@@ -280,7 +283,7 @@ function renderRails() {
     const worn = showsEmoji(S.tree, r.name);
     const face = worn ? `<span class="rdot emo">${esc(r.name)}</span>` : `<i class="rdot"></i>`;
     const open = !S.fold.has(r.key);
-    return `<div class="rrow${r.mix ? " mix" : ""}${r.alias ? " alias" : ""}" role="treeitem" aria-level="${r.depth + 1}" ${r.mix && !r.alias ? `aria-expanded="${open}"` : ""} data-name="${esc(r.name)}" data-key="${esc(r.key)}" style="--c:${p.color}" ${r.depth ? 'draggable="true"' : ""} title="${esc(called(r.name))}${r.alias ? ", also inside another pip" : ""}">${guides}${face}${worn ? "" : `<span class="rname">${esc(r.name)}</span>`}<span class="rmeta">${esc(meta)}</span><span class="rbar"><i></i></span>${r.mix && !r.alias ? `<button class="rbtn rfold" data-fold aria-label="${open ? "Fold" : "Unfold"} ${esc(called(r.name))}">${open ? "▾" : "▸"}</button>` : `<span class="rbtn"></span>`}${r.alias ? `<span class="rbtn"></span>` : `<button class="rbtn radd" data-add aria-label="New pip inside ${esc(called(r.name))}" title="New pip inside">+</button>`}</div>`;
+    return `<div class="rrow${r.mix ? " mix" : ""}${r.alias ? " alias" : ""}" role="treeitem" aria-level="${r.depth + 1}" ${r.mix && !r.alias ? `aria-expanded="${open}"` : ""} data-name="${esc(r.name)}" data-key="${esc(r.key)}" style="--c:${tint(p.color)}" ${r.depth ? 'draggable="true"' : ""} title="${esc(called(r.name))}${r.alias ? ", also inside another pip" : ""}">${guides}${face}${worn ? "" : `<span class="rname">${esc(r.name)}</span>`}<span class="rmeta">${esc(meta)}</span><span class="rbar"><i></i></span>${r.mix && !r.alias ? `<button class="rbtn rfold" data-fold aria-label="${open ? "Fold" : "Unfold"} ${esc(called(r.name))}">${open ? "▾" : "▸"}</button>` : `<span class="rbtn"></span>`}${r.alias ? `<span class="rbtn"></span>` : `<button class="rbtn radd" data-add aria-label="New pip inside ${esc(called(r.name))}" title="New pip inside">+</button>`}</div>`;
   }).join("");
 }
 
@@ -430,8 +433,8 @@ function renderInspector() {
     </div>
     <div class="look" id="lookBox" ${S.look ? "" : "hidden"}>
       <div class="swatches" role="radiogroup" aria-label="Colour">
-        ${PALETTE.map((c) => `<button class="swatch" role="radio" data-color="${c}" style="--c:${c}" aria-checked="${c === p.color}" aria-label="${c}"></button>`).join("")}
-        <label class="swatch custom" title="Any colour" aria-checked="${!PALETTE.includes(p.color)}"><input type="color" id="iColor" value="${p.color}" aria-label="Any colour"></label>
+        ${[INK, ...PALETTE].map((c) => `<button class="swatch" role="radio" data-color="${c}" style="--c:${tint(c)}" aria-checked="${c === p.color}" aria-label="${c === INK ? "Black" : c}"></button>`).join("")}
+        <label class="swatch custom" title="Any colour" aria-checked="${p.color !== INK && !PALETTE.includes(p.color)}"><input type="color" id="iColor" value="${p.color}" aria-label="Any colour"></label>
       </div>
       <div class="emo-row" role="group" aria-label="A dot, or an emoji to wear"><button class="be-dot" data-be-dot="1" style="--c:${p.color}" aria-pressed="${!showsEmoji(S.tree, name)}" title="Just a dot" aria-label="Just a dot"><i></i></button>${emojis.map((e) => `<button data-be="${e}" aria-pressed="${e === name && showsEmoji(S.tree, name)}" title="${S.tree.pips[e] && e !== name ? `${called(e)} is taken` : `wear ${e}`}" ${S.tree.pips[e] && e !== name ? "disabled" : ""}>${e}</button>`).join("")}</div>
     </div>
@@ -471,6 +474,7 @@ function editPip(name, fn, { redraw = true } = {}) {
 }
 
 function bindStudio() {
+  $("#rootColors").addEventListener("click", (e) => { const b = e.target.closest("[data-root-color]"); if (b) setColor(S.tree.root, b.dataset.rootColor, true); });
   const rails = $("#rails");
   rails.addEventListener("click", (e) => {
     const r = e.target.closest(".rrow");

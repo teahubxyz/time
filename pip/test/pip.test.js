@@ -299,6 +299,7 @@ test("a new pip is one plain dot, called pip", () => {
   const t = normalize(ONE);
   assert.deepEqual(Object.keys(t.pips), ["pip"]);
   assert.equal(showsEmoji(t, "pip"), false);
+  assert.equal(t.pips.pip.color, "#121216", "black to start");
   assert.equal(rows(t).length, 1);
   assert.equal(glyph(t).nodes.length, 1);
   assert.equal(print(t), "pip");

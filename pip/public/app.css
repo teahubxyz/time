@@ -74,7 +74,9 @@ input, textarea, select { font: inherit; color: inherit; }
 /* your pip */
 .crumbrow { display: flex; align-items: center; gap: 8px; }
 .chip i, .inside-chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; display: inline-block; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
-.lbl.railhint { flex: 1; min-width: 0; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
+.swatches.mini { flex: 1; min-width: 0; gap: 7px; flex-wrap: nowrap; padding: 4px 2px; }
+.swatches.mini .swatch { width: 18px; height: 18px; flex: none; }
+.swatches.mini .swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
 
 /* your pip as a list on rails: one row per pip, the pips inside it indented under it, joined by a rail */
 .rails { display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 6px; outline-offset: 2px; }

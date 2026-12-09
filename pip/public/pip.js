@@ -13,6 +13,8 @@
 // get the same draft.
 
 export const LIMITS = { pips: 24, kids: 8, depth: 6, name: 24, persona: 600, model: 120, images: 4 };
+/** Black: the colour a pip starts as. It follows the page, so it shows as near-white in the dark. */
+export const INK = "#121216";
 export const PALETTE = ["#b388ff", "#ff7eb6", "#5ce1e6", "#ffd166", "#c77dff", "#7bd389", "#ff9f68", "#8ecbff",
   "#f15bb5", "#00bbf9", "#fee440", "#9b5de5"];
 // A name is a word (letters, digits, _ and -) or emoji, up to 24 characters: pip(🦾, 💡, 👀) is as good as pip(b, c, d).
@@ -22,11 +24,11 @@ export const isName = (n) => typeof n === "string" && n.length <= 24 && NAME.tes
 export const MODEL = /^[\w.:\/@+-]{1,120}$/;
 const HEX = /^#[0-9a-f]{6}$/i;
 
-/** What a new visitor gets: one plain dot, called pip. */
+/** What a new visitor gets: one plain black dot, called pip. */
 export const STARTER = {
   v: 1,
   root: "pip",
-  pips: { pip: { color: "#b388ff", persona: "Warm, quick and a little playful." } },
+  pips: { pip: { color: INK, persona: "Warm, quick and a little playful." } },
 };
 /** The worked example: two halves with a critic shared between them. */
 export const HALVES = {

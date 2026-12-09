@@ -44,7 +44,7 @@
 
     <section class="panel" id="panel-pip" aria-label="Your pip">
       <div class="crumbrow">
-        <span class="lbl railhint">Tap a pip to edit it. Drag one onto another to put it inside.</span>
+        <div class="swatches mini" id="rootColors" role="radiogroup" aria-label="Your pip's colour, and the page's with it" title="Your pip's colour, and the page's with it"></div>
         <button class="pill" id="shareBtn" title="Share this pip as a link">
           <svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0l-4 4m4-4l4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg>share
         </button>
@@ -135,8 +135,8 @@
     </div>
     <div class="lbl">Colour</div>
     <div class="seg" id="accentSeg" role="radiogroup" aria-label="Colour">
-      <button role="radio" data-accent="bw">Black and white</button>
       <button role="radio" data-accent="pip">Your pip's colour</button>
+      <button role="radio" data-accent="bw">Always black and white</button>
     </div>
     <div class="row end"><button class="btn solid" id="saveSettings">Save</button></div>
     <hr>
