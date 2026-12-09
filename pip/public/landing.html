@@ -47,7 +47,7 @@
     <button class="hcard" id="heroCard" aria-label="Turn pip over">
       <span class="ava big" id="heroAva" aria-hidden="true"></span>
     </button>
-    <p class="beat" id="beat" aria-live="polite">&nbsp;</p>
+    <p class="fliphint" id="flipHint">tap to flip</p>
     <h1>A dot full of dots.</h1>
     <p class="lede">pip is a mixture of experts you build out of dots. Put pips inside pips, give each one its own model, and ask once. The best pips answer, and pip braids them into one reply.</p>
     <div class="ctas">
@@ -61,12 +61,15 @@
     <div class="wrap two">
       <div>
         <h2>Pips inside pips</h2>
-        <p>Turn your pip over and there's a small tree. Your pip sits at the top, the pips inside it hang below, and theirs below them, up to six deep. A pip that sits inside two others is one dot with a line to each. A message goes down the lines; the answers come back up.</p>
+        <p>Turn a pip over and there's a small tree. The pip sits at the top, the pips inside it hang below, and theirs below them, up to six deep. A pip that sits inside two others is one dot with a line to each. A message goes down the lines; the answers come back up.</p>
         <div class="notation dotline" id="shapeLine" aria-label="The shape, written in dots"></div>
         <ul class="legend" id="legend"></ul>
         <p class="aside">Name them with words or emoji when you want to write it down: <code id="shapeText"></code></p>
       </div>
-      <svg class="dot shapedot" id="shapeDot" role="img" aria-label="The shape drawn as a small tree of dots"></svg>
+      <div class="shapeplay">
+        <svg class="dot shapedot" id="shapeDot" role="img" aria-label="The shape drawn as a small tree of dots"></svg>
+        <p class="beat" id="beat" aria-live="polite">&nbsp;</p>
+      </div>
     </div>
   </section>
 

@@ -3,7 +3,7 @@ import {
   STARTER, PALETTE, LIMITS, MODEL, normalize, parse, print, rows, parentsOf, dfsOrder, nextColor, nextName,
   encodeShare, decodeShare, think, demoReply, seeded, stripThink, isName, isEmoji, showsEmoji, called, NEW_PIPS, TEMPLATES,
 } from "./pip.js";
-import { drawDot, flipCard, linkStates, seqOf, noAnim, luminance, KIND_ICON } from "./dot.js";
+import { drawDot, flipCard, linkStates, noAnim, luminance, KIND_ICON } from "./dot.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -113,6 +113,7 @@ const S = {
   viewingShared: false,
   path: [],              // tree root ... the pip you're looking inside
   sel: null, selKey: null,
+  look: false,           // the editor's colour and emoji drawer, open or shut
   fold: new Set(),       // rows of the list that are folded shut, by key
   chats: [],
   cur: "",
@@ -258,8 +259,7 @@ function renderDots() {
   renderRails();
   flipCard($("#ava"), S.tree, S.tree.root, { px: 40 });
   flipCard($("#sideAva"), S.tree, S.tree.root, { px: 32 });
-  const hero = $("#hero");
-  if (hero) drawDot(hero, S.tree, S.tree.root, { px: hero.clientWidth || 200 });
+  if ($("#hero")) flipCard($("#hero"), S.tree, S.tree.root, { px: 150 });
   applyLive();
 }
 
@@ -277,11 +277,10 @@ function renderRails() {
       const c = caps(r.name), info = infoOf(p.model);
       meta = [c.makes ? KIND_ICON[c.makes] : "", c.sees ? "👁️" : "", c.web && p.web ? "🌐" : "", info ? info.name : p.model ? p.model.split("/").pop() : ""].filter(Boolean).join(" ");
     }
-    const face = showsEmoji(S.tree, r.name)
-      ? `<img class="rdot emo" src="/emoji/${seqOf(r.name)}.png" alt="" draggable="false">`
-      : `<i class="rdot"></i>`;
+    const worn = showsEmoji(S.tree, r.name);
+    const face = worn ? `<span class="rdot emo">${esc(r.name)}</span>` : `<i class="rdot"></i>`;
     const open = !S.fold.has(r.key);
-    return `<div class="rrow${r.mix ? " mix" : ""}${r.alias ? " alias" : ""}" role="treeitem" aria-level="${r.depth + 1}" ${r.mix && !r.alias ? `aria-expanded="${open}"` : ""} data-name="${esc(r.name)}" data-key="${esc(r.key)}" style="--c:${p.color}" ${r.depth ? 'draggable="true"' : ""} title="${esc(called(r.name))}${r.alias ? ", also inside another pip" : ""}">${guides}${face}<span class="rname">${esc(isEmoji(r.name) && showsEmoji(S.tree, r.name) ? (p.persona || "").split(/[.;,:\n]/)[0].slice(0, 28) || r.name : r.name)}</span><span class="rmeta">${esc(meta)}</span><span class="rbar"><i></i></span>${r.mix && !r.alias ? `<button class="rbtn rfold" data-fold aria-label="${open ? "Fold" : "Unfold"} ${esc(called(r.name))}">${open ? "▾" : "▸"}</button>` : `<span class="rbtn"></span>`}${r.alias ? `<span class="rbtn"></span>` : `<button class="rbtn radd" data-add aria-label="New pip inside ${esc(called(r.name))}" title="New pip inside">+</button>`}</div>`;
+    return `<div class="rrow${r.mix ? " mix" : ""}${r.alias ? " alias" : ""}" role="treeitem" aria-level="${r.depth + 1}" ${r.mix && !r.alias ? `aria-expanded="${open}"` : ""} data-name="${esc(r.name)}" data-key="${esc(r.key)}" style="--c:${p.color}" ${r.depth ? 'draggable="true"' : ""} title="${esc(called(r.name))}${r.alias ? ", also inside another pip" : ""}">${guides}${face}${worn ? "" : `<span class="rname">${esc(r.name)}</span>`}<span class="rmeta">${esc(meta)}</span><span class="rbar"><i></i></span>${r.mix && !r.alias ? `<button class="rbtn rfold" data-fold aria-label="${open ? "Fold" : "Unfold"} ${esc(called(r.name))}">${open ? "▾" : "▸"}</button>` : `<span class="rbtn"></span>`}${r.alias ? `<span class="rbtn"></span>` : `<button class="rbtn radd" data-add aria-label="New pip inside ${esc(called(r.name))}" title="New pip inside">+</button>`}</div>`;
   }).join("");
 }
 
@@ -421,16 +420,20 @@ function renderInspector() {
   const info = infoOf(model);
   const kind = mix ? `mix of ${n}` : info && info.type !== "text" ? `${info.type} maker` : info && info.sees ? "eyes and voice" : "voice";
   const emojis = [...new Set([...(isEmoji(name) ? [name] : []), ...NEW_PIPS, "🦄", "🤖", "🧠", "🦉", "🔭", "🎨", "🧭", "💭", "🌐", "👁️"])].slice(0, 28);
+  const from = S.selKey && S.selKey.split("/").at(-1) === name ? S.selKey.split("/").at(-2) : parents[0];
   box.innerHTML = `
     <div class="insp-head">
-      <svg class="dot" id="inspFace" viewBox="-1.08 -1.08 2.16 2.16" width="34" height="34" aria-hidden="true"></svg>
+      <button class="lookbtn" id="lookBtn" aria-expanded="${!!S.look}" aria-controls="lookBox" title="Change its colour, or give it an emoji to wear" aria-label="Change how ${esc(called(name))} looks">
+        <svg class="dot" id="inspFace" viewBox="-1.08 -1.08 2.16 2.16" width="34" height="34" aria-hidden="true"></svg></button>
       <input id="iName" value="${esc(name)}" maxlength="${LIMITS.name}" aria-label="Name: a word or an emoji" title="A word or an emoji" spellcheck="false" autocomplete="off" autocapitalize="off">
       <span class="kind">${esc(kind)} · ${esc(where)}</span>
     </div>
-    <div class="emo-row" role="group" aria-label="A dot, or an emoji to wear"><button class="be-dot" data-be-dot="1" style="--c:${p.color}" aria-pressed="${!showsEmoji(S.tree, name)}" title="Just a dot" aria-label="Just a dot"><i></i></button>${emojis.map((e) => `<button data-be="${e}" aria-pressed="${e === name && showsEmoji(S.tree, name)}" title="${S.tree.pips[e] && e !== name ? `${called(e)} is taken` : `wear ${e}`}" ${S.tree.pips[e] && e !== name ? "disabled" : ""}>${e}</button>`).join("")}</div>
-    <div class="swatches" role="radiogroup" aria-label="Colour">
-      ${PALETTE.map((c) => `<button class="swatch" role="radio" data-color="${c}" style="--c:${c}" aria-checked="${c === p.color}" aria-label="${c}"></button>`).join("")}
-      <label class="swatch custom" title="Any colour" aria-checked="${!PALETTE.includes(p.color)}"><input type="color" id="iColor" value="${p.color}" aria-label="Any colour"></label>
+    <div class="look" id="lookBox" ${S.look ? "" : "hidden"}>
+      <div class="swatches" role="radiogroup" aria-label="Colour">
+        ${PALETTE.map((c) => `<button class="swatch" role="radio" data-color="${c}" style="--c:${c}" aria-checked="${c === p.color}" aria-label="${c}"></button>`).join("")}
+        <label class="swatch custom" title="Any colour" aria-checked="${!PALETTE.includes(p.color)}"><input type="color" id="iColor" value="${p.color}" aria-label="Any colour"></label>
+      </div>
+      <div class="emo-row" role="group" aria-label="A dot, or an emoji to wear"><button class="be-dot" data-be-dot="1" style="--c:${p.color}" aria-pressed="${!showsEmoji(S.tree, name)}" title="Just a dot" aria-label="Just a dot"><i></i></button>${emojis.map((e) => `<button data-be="${e}" aria-pressed="${e === name && showsEmoji(S.tree, name)}" title="${S.tree.pips[e] && e !== name ? `${called(e)} is taken` : `wear ${e}`}" ${S.tree.pips[e] && e !== name ? "disabled" : ""}>${e}</button>`).join("")}</div>
     </div>
     <label class="field"><span>${mix ? "How it blends and sounds" : "Who this pip is"}</span>
       <textarea id="iPersona" maxlength="${LIMITS.persona}" placeholder="${mix ? "e.g. warm and brief; leans on whoever knows best" : "e.g. a blunt critic who asks the sharp question"}">${esc(p.persona)}</textarea></label>
@@ -442,22 +445,17 @@ function renderInspector() {
       ${info && info.type === "image" && mix ? `<p class="hint">An image model only makes pictures; a mix needs a text model to blend.</p>` : ""}
     </div>
     ${mix ? `
-    <div class="field"><span>Speakers</span>
+    <div class="field"><span>Each message</span>
       <div class="row"><span class="stepper"><button data-k="-1" aria-label="Fewer">−</button><b>${Math.min(p.k, n)}</b><button data-k="1" aria-label="More">+</button></span>
-      <span class="muted small">${p.k >= n ? `all ${n} speak every time` : `the best ${p.k} of ${n} speak, picked per message`}</span></div></div>
-    <div class="field"><span>Then</span><div class="seg">
+      <span class="muted small">${p.k >= n ? `all ${n} speak` : `the best ${p.k} of ${n} speak`}, then</span></div>
+      <div class="seg">
       <button data-merge="blend" aria-pressed="${p.merge === "blend"}">braid their drafts</button>
       <button data-merge="pick" aria-pressed="${p.merge === "pick"}">pass the best one up</button></div></div>` : ""}
-    <div class="field"><span>Inside</span>
-      ${n ? `<div class="kids">${p.kids.map((k) => `<span class="chip" style="--c:${S.tree.pips[k].color}"><i></i><button class="linkish" data-goto="${esc(k)}">${esc(k)}</button><button class="x" data-drop="${esc(k)}" aria-label="Take ${esc(k)} out">×</button></span>`).join("")}</div>` : ""}
-      <div class="add-row">
-        <button class="btn small" id="addNew" ${n >= LIMITS.kids ? "disabled" : ""}>+ new pip inside</button>
-        ${share.length && n < LIMITS.kids ? `<select id="addShared" aria-label="Put an existing pip inside"><option value="">+ share a pip…</option>${share.map((x) => `<option>${esc(x)}</option>`).join("")}</select>` : ""}
-      </div>
-      ${n ? "" : `<p class="hint">Put pips inside ${esc(name)} to make it a mix.</p>`}
-    </div>
-    <div class="row">
-      ${name !== S.tree.root ? `<button class="btn small danger" id="delPip">remove ${esc(name)}</button>` : ""}
+    <div class="add-row">
+      <button class="btn small" id="addNew" ${n >= LIMITS.kids ? "disabled" : ""}>+ pip inside</button>
+      ${share.length && n < LIMITS.kids ? `<select id="addShared" aria-label="Put a pip you already have inside ${esc(called(name))}"><option value="">+ one you have…</option>${share.map((x) => `<option>${esc(x)}</option>`).join("")}</select>` : ""}
+      ${name !== S.tree.root && parents.length > 1 && from ? `<button class="btn small" id="takeOut" data-from="${esc(from)}">take out of ${esc(from)}</button>` : ""}
+      ${name !== S.tree.root ? `<button class="btn small danger" id="delPip">remove</button>` : ""}
     </div>`;
   const face = { v: 1, root: name, pips: { [name]: { ...p, kids: [] } } };
   drawDot($("#inspFace"), face, name, { px: 34 });
@@ -547,7 +545,9 @@ function bindStudio() {
     const name = current();
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.dataset.beDot) editPip(name, (p) => (p.emoji = false));
+    if (b.id === "lookBtn") { S.look = !S.look; $("#lookBox").hidden = !S.look; b.setAttribute("aria-expanded", String(S.look)); }
+    else if (b.id === "takeOut") { const t = clone(); t.pips[b.dataset.from].kids = t.pips[b.dataset.from].kids.filter((k) => k !== name); if (commit(t)) select(name); }
+    else if (b.dataset.beDot) editPip(name, (p) => (p.emoji = false));
     else if (b.dataset.be) {
       // wearing an emoji names the pip after it too (names are how notation and share links know a pip)
       if (b.dataset.be === name) editPip(name, (p) => (p.emoji = true));
@@ -559,8 +559,6 @@ function bindStudio() {
     else if (b.dataset.color) setColor(name, b.dataset.color, true);
     else if (b.dataset.k) editPip(name, (p) => (p.k = Math.max(1, Math.min(p.kids.length, Math.min(p.k, p.kids.length) + Number(b.dataset.k)))));
     else if (b.dataset.merge) editPip(name, (p) => (p.merge = b.dataset.merge));
-    else if (b.dataset.drop) editPip(name, (p) => (p.kids = p.kids.filter((k) => k !== b.dataset.drop)));
-    else if (b.dataset.goto) select(b.dataset.goto);
     else if (b.id === "addNew") addInside(name);
     else if (b.id === "delPip") {
       const t = clone();
@@ -712,14 +710,17 @@ function renderChat() {
   const box = $("#msgs");
   if (!chat().length) {
     box.innerHTML = `<div class="empty">
-      <svg class="dot" id="hero" viewBox="-1.08 -1.08 2.16 2.16" role="img" aria-label="${esc(called(S.tree.root))}"></svg>
+      <button class="hcard" id="heroCard" aria-label="Turn ${esc(called(S.tree.root))} over"><span class="ava hero" id="hero" aria-hidden="true"></span></button>
+      <span class="fliphint">tap to flip</span>
       <h2>Hi, I'm ${esc(called(S.tree.root))}.</h2>
-      <p>A dot full of dots. Every message goes to the pips inside me, the best ones answer, and I braid them into one reply. Give a pip a model that sees, or one that makes pictures, and I can too.</p>
+      ${S.tree.pips[S.tree.root].kids.length
+        ? `<p>A dot full of dots. Every message goes to the pips inside me, the best ones answer, and I braid them into one reply.</p>`
+        : `<p>I'm one dot for now. Put pips inside me, give each its own model, and every message goes to them: the best ones answer, and I braid them into one reply.</p>
+           <button class="btn small" data-open-studio>+ put a pip inside</button>`}
       <div class="suggest">${SUGGEST.map((s) => `<button data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div>
       ${hasKey() ? "" : `<div class="keynote">Demo mode: the pips light up, the words are placeholders. <button data-open="settings">Add a key</button></div>`}
     </div>`;
-    const hero = $("#hero");
-    drawDot(hero, S.tree, S.tree.root, { px: hero.clientWidth || 200 });
+    flipCard($("#hero"), S.tree, S.tree.root, { px: 150 });
     applyLive();
     return;
   }
@@ -1174,7 +1175,9 @@ function bindChat() {
       const m = chat()[i];
       if (m) fillBot(el, m);
     }
-    if (e.target.closest("#hero")) openStudio(true);
+    const hc = e.target.closest("#heroCard");
+    if (hc) $(".flip", hc).classList.toggle("flipped");
+    if (e.target.closest("[data-open-studio]")) { openStudio(true); addInside(S.tree.root); }
   });
   $("#newChat").addEventListener("click", () => {
     if (S.busy) S.busy.abort();

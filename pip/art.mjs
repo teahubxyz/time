@@ -5,7 +5,7 @@
 //   public/favicon.svg        the same for the tab
 //   public/og.html            the 1200x630 card (og.png): the starter drawn as its glyph, and its shape written in dots
 import { writeFileSync } from "node:fs";
-import { STARTER, normalize, glyph } from "./public/pip.js";
+import { HALVES as STARTER, normalize, glyph } from "./public/pip.js";
 
 // The mark is one pip: a lavender dot with a soft shine. Same on the tab, the home screen and the page.
 const LAV = "#b388ff";

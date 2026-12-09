@@ -22,7 +22,14 @@ export const isName = (n) => typeof n === "string" && n.length <= 24 && NAME.tes
 export const MODEL = /^[\w.:\/@+-]{1,120}$/;
 const HEX = /^#[0-9a-f]{6}$/i;
 
+/** What a new visitor gets: one plain dot, called pip. */
 export const STARTER = {
+  v: 1,
+  root: "pip",
+  pips: { pip: { color: "#b388ff", persona: "Warm, quick and a little playful." } },
+};
+/** The worked example: two halves with a critic shared between them. */
+export const HALVES = {
   v: 1,
   root: "🦄",
   pips: {
@@ -37,7 +44,7 @@ export const STARTER = {
 
 /** Places to start: the two halves (the starter), an org chart of specialists, and senses (eyes and a painter). */
 export const TEMPLATES = {
-  halves: { label: "🦄 two halves", tree: STARTER },
+  halves: { label: "🦄 two halves", tree: HALVES },
   org: {
     label: "👑 an org",
     tree: {

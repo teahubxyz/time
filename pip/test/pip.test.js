@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  STARTER, normalize, parse, print, rows, glyph, encodeShare, decodeShare, readWeights, choose, think, parentsOf,
-  dfsOrder, nextName, demoReply, LIMITS, isEmoji, called, withSight,
+  STARTER as ONE, HALVES as STARTER, normalize, parse, print, rows, glyph, encodeShare, decodeShare, readWeights, choose, think, parentsOf,
+  dfsOrder, nextName, demoReply, LIMITS, isEmoji, showsEmoji, called, withSight,
 } from "../public/pip.js";
 
 test("the starter is a valid pip with one shared pip", () => {
@@ -293,4 +293,13 @@ test("glyph: every pip one dot, drawn once, a layer below its deepest parent", (
   assert.equal(deep.depth, 2, "a pip sits below its deepest parent, so lines only go down");
   assert.deepEqual(glyph(t, "🦄", { depth: 1 }).nodes.map((n) => n.name), ["🦄", "🎨", "🧭"]);
   assert.equal(glyph(parse("solo")).nodes[0].r, 0.5);
+});
+
+test("a new pip is one plain dot, called pip", () => {
+  const t = normalize(ONE);
+  assert.deepEqual(Object.keys(t.pips), ["pip"]);
+  assert.equal(showsEmoji(t, "pip"), false);
+  assert.equal(rows(t).length, 1);
+  assert.equal(glyph(t).nodes.length, 1);
+  assert.equal(print(t), "pip");
 });
