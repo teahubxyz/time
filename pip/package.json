@@ -1,0 +1,13 @@
+{
+  "name": "pip",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "pip.moe: a dot full of dots. A mixture of experts you can see, colour and nest. One Cloudflare Worker, no dependencies.",
+  "scripts": {
+    "start": "node dev.mjs",
+    "build": "node build.mjs",
+    "test": "node --test",
+    "deploy": "python3 deploy.py"
+  }
+}

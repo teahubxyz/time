@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>pip · a dot full of dots</title>
+<meta name="description" content="pip is a dot full of dots: a mixture of experts you can see. Colour your pips, nest them, share them, and watch the best ones answer.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17191d" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="__HOME__/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="pip">
+<meta property="og:url" content="__HOME__/">
+<meta property="og:title" content="pip · a dot full of dots">
+<meta property="og:description" content="A moe mixture of experts. Colour your pips, put pips inside pips, and watch the best ones answer.">
+<meta property="og:image" content="__HOME__/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="pip: a lavender dot with smaller coloured dots inside it, each with two little eyes">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="pip · a dot full of dots">
+<meta name="twitter:description" content="A moe mixture of experts. Colour your pips, put pips inside pips, and watch the best ones answer.">
+<meta name="twitter:image" content="__HOME__/og.png">
+<meta name="pip-rev" content="__REV__">
+<meta name="pip-home" content="__HOME__">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<div class="app" id="app" data-view="chat" data-panel="pip">
+  <aside class="side" aria-label="Your pip and your chats">
+    <header class="sidehead">
+      <h1 class="sidetitle" id="sideTitle">pip</h1>
+      <button class="pill" id="keyPill" title="Key and models"><i class="kdot"></i><span>add key</span></button>
+      <button class="newbtn" id="newChat" aria-label="New chat" title="New chat">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </header>
+
+    <section class="panel" id="panel-pip" aria-label="Your pip">
+      <div class="crumbrow">
+        <nav class="crumbs" id="crumbs" aria-label="Where you are inside your pip"></nav>
+        <button class="pill" id="shareBtn" title="Share this pip as a link">
+          <svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0l-4 4m4-4l4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg>share
+        </button>
+      </div>
+      <div class="shared-banner" id="sharedBanner" hidden>
+        <b>A pip was shared with you</b>
+        <code id="sharedShape"></code>
+        <div class="row"><button class="btn solid" id="useShared">Use this pip</button><button class="btn" id="keepMine">Keep mine</button></div>
+      </div>
+      <div class="stage">
+        <svg id="dot" class="dot big" viewBox="-1.08 -1.08 2.16 2.16" tabindex="0" role="group" aria-label="Your pip. Arrow keys move between pips, Enter looks inside one."></svg>
+      </div>
+      <div class="chips" id="chips" role="list"></div>
+      <label class="notation">
+        <span class="lbl">Shape <small>pips inside pips: a(b, c(d)). Say a name twice to share it.</small></span>
+        <input id="notation" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="done" aria-describedby="notationErr">
+      </label>
+      <p class="err-text" id="notationErr" hidden></p>
+      <section class="inspector" id="inspector" aria-live="polite"></section>
+      <p class="foot">Independent. Not affiliated with Venice, OpenRouter or OpenAI.</p>
+    </section>
+
+    <section class="panel" id="panel-chats" aria-label="Your chats" hidden>
+      <ul class="threads" id="threads"></ul>
+    </section>
+  </aside>
+
+  <main class="chat" aria-label="Chat">
+    <header class="chathead">
+      <button class="whoface" id="openStudio" aria-label="Your pip" title="Your pip">
+        <svg id="mini" class="dot mini" viewBox="-1.08 -1.08 2.16 2.16" aria-hidden="true"></svg>
+      </button>
+      <div class="whotx"><b id="pipName">pip</b><small id="status">a dot full of dots</small></div>
+      <button class="pill update" id="updatePill" hidden title="A new version of pip is ready">new pip ✨</button>
+      <button class="pill" id="installBtn" hidden>install</button>
+      <button class="iconbtn" id="settingsBtn" aria-label="Key and models" title="Key and models">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9m-3 3l3 3m-6 0l2 2"/></svg>
+      </button>
+    </header>
+    <div class="log" id="scroll"><div class="msgs" id="msgs"></div></div>
+    <div class="composer">
+      <div class="sayrow">
+        <div class="sayfield"><textarea id="input" rows="1" placeholder="Talk to pip…" aria-label="Message"></textarea></div>
+        <button id="send" class="sendbtn" aria-label="Send" title="Send (Enter)">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button role="tab" data-go="chat" class="phone-only">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Chat</button>
+    <button role="tab" data-go="pip">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10.5" r="2.2"/><circle cx="15" cy="10.5" r="2.2"/><circle cx="12" cy="15.5" r="2.2"/></svg>Pip</button>
+    <button role="tab" data-go="chats">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Chats</button>
+  </nav>
+</div>
+
+<dialog id="settings" class="sheet" aria-labelledby="settingsTitle">
+  <div class="sheet-body">
+    <div class="sheet-head"><h2 id="settingsTitle">Give pip a brain</h2><button class="iconbtn" id="closeSettings" aria-label="Close">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="muted">pip runs on your own key: no account, nothing kept but what you keep. The key stays in this browser; pip.moe hands it to the provider with each message and never stores it.</p>
+    <div class="lbl">Provider</div>
+    <div class="seg" id="providers" role="radiogroup" aria-label="Provider"></div>
+    <label class="field"><span class="lbl">API key</span><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="paste it here"></label>
+    <a id="keyLink" class="small-link" target="_blank" rel="noopener">get a key</a>
+    <label class="field" id="baseRow" hidden><span class="lbl">Base URL</span><input id="base" spellcheck="false" autocomplete="off" placeholder="https://example.com/v1"></label>
+    <label class="field"><span class="lbl">Default model <small>each pip can pick its own</small></span><input id="model" list="models" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+    <datalist id="models"></datalist>
+    <p class="muted small" id="modelsNote"></p>
+    <div class="lbl">Colour</div>
+    <div class="seg" id="accentSeg" role="radiogroup" aria-label="Colour">
+      <button role="radio" data-accent="bw">Black and white</button>
+      <button role="radio" data-accent="pip">Your pip's colour</button>
+    </div>
+    <div class="row end"><button class="btn solid" id="saveSettings">Save</button></div>
+    <hr>
+    <p class="muted small" id="usageTotal"></p>
+    <div class="row"><button class="btn small" id="forgetKey">Forget key</button><button class="btn small" id="hardRefresh">Hard refresh</button></div>
+    <p class="muted small" id="iosHint" hidden>On iPhone or iPad: tap Share, then Add to Home Screen, to keep pip as an app.</p>
+    <p class="muted small">Independent. Not affiliated with Venice, OpenRouter or OpenAI.</p>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

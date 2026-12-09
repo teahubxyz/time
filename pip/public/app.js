@@ -1,0 +1,1103 @@
+// pip.moe: the page. The pure parts (shape, notation, layout, one turn of thinking) live in pip.js.
+import {
+  STARTER, PALETTE, LIMITS, NAME, MODEL, normalize, parse, print, layout, parentsOf, dfsOrder, nextColor, nextName,
+  encodeShare, decodeShare, think, demoReply, seeded, stripThink,
+} from "./pip.js";
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const meta = (n) => (document.querySelector(`meta[name="${n}"]`) || {}).content || "";
+const REV = meta("pip-rev");
+const HOME = (/^https?:\/\//.test(meta("pip-home")) ? meta("pip-home") : location.origin).replace(/\/+$/, "");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const coarse = matchMedia("(pointer: coarse)").matches;
+
+// ---- storage (memory when the browser won't keep things) -----------------------------------------------------------
+const mem = {};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); if (v != null) return JSON.parse(v); } catch {} return k in mem ? mem[k] : d; },
+  set(k, v) { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+const PROVIDERS = {
+  venice: { label: "Venice", base: "https://api.venice.ai/api/v1", keyUrl: "https://venice.ai/settings/api",
+    prefer: ["mistral-small-3-2-24b-instruct", "llama-3.3-70b", "qwen3-235b-a22b-instruct-2507", "venice-uncensored"] },
+  openrouter: { label: "OpenRouter", base: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/keys",
+    prefer: ["google/gemini-2.5-flash", "openai/gpt-4.1-mini", "openai/gpt-4o-mini", "meta-llama/llama-3.3-70b-instruct"] },
+  openai: { label: "OpenAI", base: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys",
+    prefer: ["gpt-4.1-mini", "gpt-4o-mini", "gpt-5-mini"] },
+  custom: { label: "Other", base: "", keyUrl: "", prefer: [] },
+};
+
+function loadTree() {
+  try { return normalize(store.get("pip.tree", null) || STARTER); } catch { return normalize(STARTER); }
+}
+
+const S = {
+  tree: loadTree(),
+  mine: null,            // your own pip while you look at a shared one
+  viewingShared: false,
+  path: [],              // tree root ... the pip you're looking inside
+  sel: null, selKey: null,
+  chats: [],
+  cur: "",
+  cfg: { provider: "venice", key: "", base: "", model: "", ...store.get("pip.cfg", {}) },
+  models: store.get("pip.models", { provider: "", ids: [] }),
+  busy: null,
+  live: {},
+};
+S.path = [S.tree.root];
+
+function newChatObj() {
+  const c = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), msgs: [] };
+  S.chats.unshift(c);
+  return c;
+}
+function loadChats() {
+  const raw = store.get("pip.chats", []);
+  const out = [];
+  for (const c of Array.isArray(raw) ? raw : []) {
+    if (!c || typeof c.id !== "string" || !Array.isArray(c.msgs)) continue;
+    const msgs = c.msgs.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string").slice(-100);
+    for (const m of msgs) if (m.live) { delete m.live; m.stopped = true; }
+    out.push({ id: c.id, at: Number(c.at) || Date.now(), msgs });
+  }
+  return out;
+}
+S.chats = loadChats();
+S.cur = store.get("pip.cur", "");
+if (!S.chats.some((c) => c.id === S.cur)) S.cur = (S.chats[0] || newChatObj()).id;
+const curChat = () => S.chats.find((c) => c.id === S.cur) || (S.cur = newChatObj().id, S.chats[0]);
+const chat = () => curChat().msgs;
+
+const viewRoot = () => S.path.at(-1);
+const hasKey = () => !!S.cfg.key;
+const saveTree = () => { if (!S.viewingShared) store.set("pip.tree", S.tree); };
+function saveChat() {
+  const keep = S.chats.filter((c) => c.msgs.length).slice(0, 40)
+    .map((c) => ({ id: c.id, at: c.at, msgs: c.msgs.filter((m) => !m.live).slice(-100).map(({ tree, ...m }) => m) }));
+  store.set("pip.chats", keep);
+  store.set("pip.cur", S.cur);
+}
+let saveSoon;
+const saveTreeSoon = () => { clearTimeout(saveSoon); saveSoon = setTimeout(saveTree, 400); };
+
+function toast(text, ms = 2600) {
+  const t = $("#toast");
+  t.textContent = text;
+  t.classList.add("on");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.remove("on"), ms);
+}
+
+// ---- drawing a pip ----------------------------------------------------------------------------------------------
+function luminance(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+const eyeOf = (c) => (luminance(c) > 0.3 ? "#271c38" : "#fff7fd");
+
+/** Draw `root` and everything inside it into an <svg viewBox="-1.08 -1.08 2.16 2.16">. `px` is roughly how wide it shows,
+ *  which decides how much detail (faces, cheeks, names) is worth drawing. */
+function drawDot(svg, tree, root, { px = 320, labels = false } = {}) {
+  const unit = px / 2.16;
+  const nodes = layout(tree, root, { min: 2.2 / unit });
+  const parents = parentsOf(tree);
+  const gid = svg.id + "-shine";
+  let h = `<defs><radialGradient id="${gid}" cx=".34" cy=".28" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>`;
+  for (const n of nodes) {
+    const p = tree.pips[n.name];
+    const rp = n.r * unit;
+    const shared = (parents[n.name] || []).length > 1;
+    const cls = `pip ${n.mix ? "mix" : "leaf"}${n.depth === 0 ? " root" : ""}${shared ? " shared" : ""}`;
+    const style = `--c:${p.color};--eye:${eyeOf(p.color)};--blink:${(seeded(n.key) * 5.5).toFixed(2)}s`;
+    h += `<g class="${cls}" data-name="${esc(n.name)}" data-key="${esc(n.key)}" style="${style}" transform="translate(${n.x.toFixed(4)} ${n.y.toFixed(4)}) scale(${n.r.toFixed(4)})">`;
+    h += `<title>${esc(n.name)}${n.mix ? ` (${p.kids.length} inside)` : ""}</title><circle class="halo" r="1"/><g class="body">`;
+    if (n.mix) h += `<circle class="ring" r="1"/>`;
+    else {
+      h += `<circle class="fill" r="1"/><circle r="1" fill="url(#${gid})"/>`;
+      if (rp >= 5) {
+        h += `<g class="face"><g class="eyes"><ellipse cx="-.3" cy="-.1" rx=".095" ry=".13"/><ellipse cx=".3" cy="-.1" rx=".095" ry=".13"/></g>`;
+        h += `<g class="happy"><path d="M-.41 -.06 Q-.3 -.22 -.19 -.06"/><path d="M.19 -.06 Q.3 -.22 .41 -.06"/></g>`;
+        if (rp >= 12) h += `<ellipse class="cheek" cx="-.52" cy=".14" rx=".13" ry=".075"/><ellipse class="cheek" cx=".52" cy=".14" rx=".13" ry=".075"/><path class="mouth" d="M-.09 .13 Q0 .22 .09 .13"/>`;
+        h += `</g>`;
+        if (labels && rp >= 24) h += `<text class="name" y=".64">${esc(n.name)}</text>`;
+      }
+    }
+    h += `</g>`;
+    if (shared && rp >= 5) h += `<circle class="share-ring" r="1.1"/>`;
+    h += `<circle class="sel-ring" r="${n.mix ? 1.04 : 1.18}"/></g>`;
+  }
+  svg.innerHTML = h;
+}
+
+/** Thinking, chosen, skipped, happy: what each pip is doing right now, on every picture of it. */
+function applyLive() {
+  for (const g of $$(".dot .pip")) {
+    const L = S.live[g.dataset.name] || {};
+    g.classList.toggle("thinking", L.state === "thinking");
+    g.classList.toggle("happy", L.state === "done");
+    g.classList.toggle("skipped", L.state === "skipped");
+    g.classList.toggle("oops", L.state === "error");
+    g.classList.toggle("chosen", L.w != null && L.state !== "skipped");
+    if (L.w != null) g.style.setProperty("--w", L.w.toFixed(3)); else g.style.removeProperty("--w");
+    g.classList.toggle("sel", g.dataset.name === S.sel && !!g.closest("#dot"));
+  }
+  for (const c of $$("#chips .chip")) {
+    c.classList.toggle("thinking", (S.live[c.dataset.name] || {}).state === "thinking");
+    c.setAttribute("aria-pressed", String(c.dataset.name === S.sel));
+  }
+  for (const d of $$(".dot")) d.classList.toggle("idle", !S.busy);
+}
+
+// ---- the studio ----------------------------------------------------------------------------------------------------
+function fixPath() {
+  const p = [S.tree.root];
+  for (const n of S.path.slice(1)) {
+    if (!(S.tree.pips[p.at(-1)].kids || []).includes(n)) break;
+    p.push(n);
+  }
+  S.path = p;
+}
+
+function renderAll() {
+  applyAccent();
+  renderDots();
+  renderCrumbs();
+  renderChips();
+  renderNotation();
+  renderInspector();
+  renderHeader();
+  renderThreads();
+  if (!chat().length) renderChat();
+}
+
+/** Black and white (Havre's default), or the root pip's colour leading the buttons and your bubbles. */
+function applyAccent() {
+  const st = document.documentElement.style;
+  const props = ["--accent", "--accent-hover", "--accent-soft", "--mine", "--on-accent", "--on-mine"];
+  if (S.cfg.accent !== "pip") { props.forEach((p) => st.removeProperty(p)); return; }
+  const hex = S.tree.pips[S.tree.root].color;
+  const n = parseInt(hex.slice(1), 16), rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const on = luminance(hex) > 0.3 ? "#121216" : "#ffffff";
+  const hover = "#" + rgb.map((v) => Math.round(v * 0.86).toString(16).padStart(2, "0")).join("");
+  st.setProperty("--accent", hex); st.setProperty("--mine", hex); st.setProperty("--accent-hover", hover);
+  st.setProperty("--on-accent", on); st.setProperty("--on-mine", on);
+  st.setProperty("--accent-soft", `rgba(${rgb.join(",")},0.16)`);
+}
+
+function renderDots() {
+  const big = $("#dot");
+  drawDot(big, S.tree, viewRoot(), { px: big.clientWidth || 320, labels: true });
+  drawDot($("#mini"), S.tree, S.tree.root, { px: 44 });
+  const hero = $("#hero");
+  if (hero) drawDot(hero, S.tree, S.tree.root, { px: hero.clientWidth || 200 });
+  applyLive();
+}
+
+function renderCrumbs() {
+  $("#crumbs").innerHTML = S.path.map((n, i) => `${i ? '<span class="sep">›</span>' : ""}<button data-depth="${i}" style="--c:${S.tree.pips[n].color}"><i></i>${esc(n)}</button>`).join("");
+}
+
+function renderChips() {
+  const parents = parentsOf(S.tree);
+  $("#chips").innerHTML = dfsOrder(S.tree).map((n) => {
+    const c = (parents[n] || []).length;
+    return `<button class="chip" role="listitem" data-name="${esc(n)}" style="--c:${S.tree.pips[n].color}" aria-pressed="${n === S.sel}" title="${c > 1 ? `inside ${parents[n].join(" and ")}` : ""}"><i></i>${esc(n)}${c > 1 ? `<sup>×${c}</sup>` : ""}</button>`;
+  }).join("");
+  applyLive();
+}
+
+function renderNotation() {
+  const input = $("#notation");
+  if (document.activeElement !== input) input.value = print(S.tree);
+  $("#notationErr").hidden = true;
+}
+
+function renderHeader() {
+  $("#pipName").textContent = S.tree.root;
+  $("#sideTitle").textContent = S.tree.root;
+  const pill = $("#keyPill");
+  pill.classList.toggle("on", hasKey());
+  const today = spentToday();
+  $("span", pill).textContent = !hasKey() ? "add key" : today ? `$${today < 0.01 ? today.toFixed(4) : today.toFixed(2)} today` : PROVIDERS[S.cfg.provider].label;
+  if (!S.busy) {
+    const u = totals();
+    $("#status").textContent = u.calls ? `${u.calls} calls this chat${u.cost ? ` · $${u.cost.toFixed(4)}` : ""}` : `a dot full of dots${hasKey() ? "" : " · demo"}`;
+    $("#status").classList.remove("busy");
+  }
+}
+
+function spentToday() {
+  const d = new Date().toDateString();
+  let sum = 0;
+  for (const c of S.chats) for (const m of c.msgs) if (m.usage && m.usage.cost && new Date(m.at).toDateString() === d) sum += m.usage.cost;
+  return sum;
+}
+
+function totals() {
+  const t = { calls: 0, prompt: 0, completion: 0, cost: 0 };
+  for (const m of chat()) if (m.usage) for (const k of Object.keys(t)) t[k] += m.usage[k] || 0;
+  return t;
+}
+
+function select(name, key) {
+  S.sel = name && S.tree.pips[name] ? name : null;
+  S.selKey = S.sel ? key || (layout(S.tree, viewRoot()).find((n) => n.name === S.sel) || {}).key || null : null;
+  applyLive();
+  renderInspector();
+}
+
+function dive(name, key) {
+  if (!S.tree.pips[name] || !S.tree.pips[name].kids.length) return;
+  S.path = key ? [...S.path.slice(0, -1), ...key.split("/")] : [...S.path, name];
+  fixPath();
+  S.sel = viewRoot(); S.selKey = viewRoot();
+  renderDots(); renderCrumbs(); renderInspector();
+}
+
+function up() {
+  if (S.path.length < 2) return;
+  const was = S.path.pop();
+  S.sel = was; S.selKey = null;
+  select(was);
+  renderDots(); renderCrumbs();
+}
+
+function commit(next) {
+  let t;
+  try { t = normalize(next); } catch (e) { toast(e.message, 3600); return false; }
+  S.tree = t;
+  if (S.sel && !t.pips[S.sel]) { S.sel = null; S.selKey = null; }
+  fixPath();
+  saveTree();
+  renderAll();
+  return true;
+}
+
+const clone = () => structuredClone(S.tree);
+
+function rename(old, nu) {
+  nu = nu.trim();
+  if (nu === old) return true;
+  if (!NAME.test(nu)) { toast(`Names are letters, digits, _ and - (up to ${LIMITS.name}).`); return false; }
+  if (S.tree.pips[nu]) { toast(`There's already a pip called ${nu}.`); return false; }
+  const t = clone();
+  const pips = {};
+  for (const [n, p] of Object.entries(t.pips)) pips[n === old ? nu : n] = { ...p, kids: p.kids.map((k) => (k === old ? nu : k)) };
+  t.pips = pips;
+  if (t.root === old) t.root = nu;
+  S.path = S.path.map((n) => (n === old ? nu : n));
+  if (S.sel === old) S.sel = nu;
+  S.selKey = S.selKey ? S.selKey.split("/").map((n) => (n === old ? nu : n)).join("/") : null;
+  return commit(t);
+}
+
+/** Would putting `kid` inside `parent` make a loop? (Is `parent` already somewhere inside `kid`?) */
+function wouldLoop(parent, kid) {
+  const seen = new Set();
+  const go = (n) => { if (n === parent) return true; if (seen.has(n)) return false; seen.add(n); return S.tree.pips[n].kids.some(go); };
+  return go(kid);
+}
+
+function renderInspector() {
+  const name = S.sel || viewRoot();
+  const p = S.tree.pips[name];
+  const box = $("#inspector");
+  if (!p) { box.innerHTML = ""; return; }
+  const mix = p.kids.length > 0;
+  const parents = parentsOf(S.tree)[name] || [];
+  const n = p.kids.length;
+  const share = Object.keys(S.tree.pips).filter((x) => x !== name && !p.kids.includes(x) && !wouldLoop(name, x));
+  const where = name === S.tree.root ? "the whole pip" : parents.length > 1 ? `inside ${parents.join(" and ")}` : `inside ${parents[0]}`;
+  box.innerHTML = `
+    <div class="insp-head">
+      <svg class="dot" id="inspFace" viewBox="-1.08 -1.08 2.16 2.16" width="34" height="34" aria-hidden="true"></svg>
+      <input id="iName" value="${esc(name)}" maxlength="${LIMITS.name}" aria-label="Name" spellcheck="false" autocomplete="off" autocapitalize="off">
+      <span class="kind">${mix ? `mix of ${n}` : "voice"} · ${esc(where)}</span>
+    </div>
+    <div class="swatches" role="radiogroup" aria-label="Colour">
+      ${PALETTE.map((c) => `<button class="swatch" role="radio" data-color="${c}" style="--c:${c}" aria-checked="${c === p.color}" aria-label="${c}"></button>`).join("")}
+      <label class="swatch custom" title="Any colour" aria-checked="${!PALETTE.includes(p.color)}"><input type="color" id="iColor" value="${p.color}" aria-label="Any colour"></label>
+    </div>
+    <label class="field"><span>${mix ? "How it blends and sounds" : "Who this pip is"}</span>
+      <textarea id="iPersona" maxlength="${LIMITS.persona}" placeholder="${mix ? "e.g. warm and brief; leans on whoever knows best" : "e.g. a blunt critic who asks the sharp question"}">${esc(p.persona)}</textarea></label>
+    <label class="field"><span>Model <small>blank uses the default${S.cfg.model ? ` (${esc(S.cfg.model)})` : ""}</small></span>
+      <input id="iModel" list="models" value="${esc(p.model)}" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="default"></label>
+    ${mix ? `
+    <div class="field"><span>Speakers</span>
+      <div class="row"><span class="stepper"><button data-k="-1" aria-label="Fewer">−</button><b>${Math.min(p.k, n)}</b><button data-k="1" aria-label="More">+</button></span>
+      <span class="muted small">${p.k >= n ? `all ${n} speak every time` : `the best ${p.k} of ${n} speak, picked per message`}</span></div></div>
+    <div class="field"><span>Then</span><div class="seg">
+      <button data-merge="blend" aria-pressed="${p.merge === "blend"}">blend their drafts</button>
+      <button data-merge="pick" aria-pressed="${p.merge === "pick"}">pass the best one up</button></div></div>` : ""}
+    <div class="field"><span>Inside</span>
+      ${n ? `<div class="kids">${p.kids.map((k) => `<span class="chip" style="--c:${S.tree.pips[k].color}"><i></i><button class="linkish" data-goto="${esc(k)}">${esc(k)}</button><button class="x" data-drop="${esc(k)}" aria-label="Take ${esc(k)} out">×</button></span>`).join("")}</div>` : ""}
+      <div class="add-row">
+        <button class="ghost small" id="addNew" ${n >= LIMITS.kids ? "disabled" : ""}>+ new pip inside</button>
+        ${share.length && n < LIMITS.kids ? `<select id="addShared" aria-label="Put an existing pip inside"><option value="">+ share a pip…</option>${share.map((x) => `<option>${esc(x)}</option>`).join("")}</select>` : ""}
+      </div>
+      ${n ? "" : `<p class="hint">Put pips inside ${esc(name)} to make it a mix.</p>`}
+    </div>
+    <div class="row">
+      ${mix && name !== viewRoot() ? `<button class="ghost small" id="dive">look inside</button>` : ""}
+      ${name !== S.tree.root ? `<button class="ghost small danger" id="delPip">remove ${esc(name)}</button>` : ""}
+    </div>`;
+  const face = { v: 1, root: name, pips: { [name]: { ...p, kids: [] } } };
+  drawDot($("#inspFace"), face, name, { px: 34 });
+}
+
+function editPip(name, fn, { redraw = true } = {}) {
+  const t = clone();
+  fn(t.pips[name], t);
+  if (redraw) return commit(t);
+  try { S.tree = normalize(t); } catch (e) { toast(e.message); return false; }
+  saveTreeSoon();
+  return true;
+}
+
+function bindStudio() {
+  const dot = $("#dot");
+  dot.addEventListener("click", (e) => {
+    const g = e.target.closest(".pip");
+    select(g ? g.dataset.name : null, g ? g.dataset.key : null);
+  });
+  dot.addEventListener("dblclick", (e) => {
+    const g = e.target.closest(".pip");
+    if (g && g.classList.contains("mix") && !g.classList.contains("root")) dive(g.dataset.name, g.dataset.key);
+  });
+  dot.addEventListener("keydown", (e) => {
+    const nodes = layout(S.tree, viewRoot());
+    const cur = nodes.find((n) => n.key === S.selKey) || nodes[0];
+    const parentKey = (k) => k.slice(0, k.lastIndexOf("/"));
+    let next = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      const sibs = nodes.filter((n) => n.depth === cur.depth && parentKey(n.key) === parentKey(cur.key));
+      const i = sibs.indexOf(cur);
+      next = sibs[(i + (e.key === "ArrowRight" ? 1 : sibs.length - 1)) % sibs.length];
+    } else if (e.key === "ArrowDown") next = nodes.find((n) => n.depth === cur.depth + 1 && parentKey(n.key) === cur.key);
+    else if (e.key === "ArrowUp") next = nodes.find((n) => n.key === parentKey(cur.key));
+    else if (e.key === "Enter") { e.preventDefault(); if (cur.mix && cur.depth > 0) dive(cur.name, cur.key); return; }
+    else if (e.key === "Backspace" || (e.key === "Escape" && S.path.length > 1)) { e.preventDefault(); e.stopPropagation(); up(); return; }
+    else return;
+    e.preventDefault();
+    if (next) select(next.name, next.key);
+  });
+  $("#crumbs").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-depth]");
+    if (!b) return;
+    const was = S.path[+b.dataset.depth + 1];
+    S.path = S.path.slice(0, +b.dataset.depth + 1);
+    select(was || viewRoot());
+    renderDots(); renderCrumbs();
+  });
+  $("#chips").addEventListener("click", (e) => {
+    const b = e.target.closest(".chip");
+    if (!b) return;
+    const name = b.dataset.name;
+    if (!layout(S.tree, viewRoot()).some((n) => n.name === name)) { S.path = [S.tree.root]; renderDots(); renderCrumbs(); }
+    select(name);
+  });
+  const notation = $("#notation");
+  const applyNotation = () => {
+    if (notation.value.trim() === print(S.tree)) { $("#notationErr").hidden = true; return; }
+    try {
+      const t = parse(notation.value, S.tree);
+      S.tree = t;
+      if (S.sel && !t.pips[S.sel]) S.sel = null;
+      fixPath(); saveTree(); notation.blur(); renderAll();
+    } catch (e) {
+      $("#notationErr").textContent = e.message;
+      $("#notationErr").hidden = false;
+    }
+  };
+  notation.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyNotation(); } if (e.key === "Escape") { notation.value = print(S.tree); notation.blur(); } });
+  notation.addEventListener("change", applyNotation);
+
+  const box = $("#inspector");
+  const current = () => S.sel || viewRoot();
+  box.addEventListener("change", (e) => {
+    const name = current();
+    if (e.target.id === "iName" && !rename(name, e.target.value)) e.target.value = name;
+    if (e.target.id === "iModel") {
+      const v = e.target.value.trim();
+      if (v && !MODEL.test(v)) { toast("That model name has characters it shouldn't."); e.target.value = S.tree.pips[name].model; return; }
+      editPip(name, (p) => (p.model = v), { redraw: false });
+    }
+    if (e.target.id === "addShared" && e.target.value) {
+      const kid = e.target.value;
+      editPip(name, (p) => p.kids.push(kid));
+    }
+  });
+  box.addEventListener("input", (e) => {
+    const name = current();
+    if (e.target.id === "iPersona") editPip(name, (p) => (p.persona = e.target.value), { redraw: false });
+    if (e.target.id === "iColor") setColor(name, e.target.value);
+  });
+  box.addEventListener("click", (e) => {
+    const name = current();
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.color) setColor(name, b.dataset.color, true);
+    else if (b.dataset.k) editPip(name, (p) => (p.k = Math.max(1, Math.min(p.kids.length, Math.min(p.k, p.kids.length) + Number(b.dataset.k)))));
+    else if (b.dataset.merge) editPip(name, (p) => (p.merge = b.dataset.merge));
+    else if (b.dataset.drop) editPip(name, (p) => (p.kids = p.kids.filter((k) => k !== b.dataset.drop)));
+    else if (b.dataset.goto) select(b.dataset.goto);
+    else if (b.id === "addNew") {
+      const t = clone();
+      const kid = nextName(t);
+      t.pips[kid] = { color: nextColor(t), persona: "", kids: [] };
+      t.pips[name].kids.push(kid);
+      if (commit(t)) { select(kid); setTimeout(() => $("#iPersona") && $("#iPersona").focus(), 30); }
+    } else if (b.id === "dive") dive(name, S.selKey);
+    else if (b.id === "delPip") {
+      const t = clone();
+      const parents = parentsOf(t)[name] || [];
+      for (const p of Object.values(t.pips)) p.kids = p.kids.filter((k) => k !== name);
+      delete t.pips[name];
+      if (commit(t)) select(parents[0] || viewRoot());
+    }
+  });
+  $("#shareBtn").addEventListener("click", sharePip);
+  $("#useShared").addEventListener("click", () => {
+    S.viewingShared = false; S.mine = null; saveTree();
+    $("#sharedBanner").hidden = true;
+    history.replaceState(null, "", location.pathname);
+    toast("It's yours now.");
+  });
+  $("#keepMine").addEventListener("click", () => {
+    S.tree = S.mine || loadTree(); S.mine = null; S.viewingShared = false; S.path = [S.tree.root]; S.sel = null;
+    $("#sharedBanner").hidden = true;
+    history.replaceState(null, "", location.pathname);
+    renderAll();
+  });
+  $("#openStudio").addEventListener("click", () => openStudio(true));
+}
+
+let colorRaf;
+function setColor(name, color, full = false) {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return;
+  editPip(name, (p) => (p.color = color.toLowerCase()), { redraw: false });
+  cancelAnimationFrame(colorRaf);
+  colorRaf = requestAnimationFrame(() => {
+    applyAccent();
+    renderDots(); renderChips(); renderCrumbs(); renderThreads();
+    if (full) renderInspector();
+    else drawDot($("#inspFace"), { v: 1, root: name, pips: { [name]: { ...S.tree.pips[name], kids: [] } } }, name, { px: 34 });
+    for (const s of $$(".swatch[data-color]")) s.setAttribute("aria-checked", String(s.dataset.color === S.tree.pips[name].color));
+  });
+}
+
+const narrow = () => matchMedia("(max-width: 899px)").matches;
+
+/** chat | pip | chats. On a phone that's the whole screen; on a wide one the chat stays and the sidebar switches. */
+function go(view) {
+  const app = $("#app");
+  app.dataset.view = view;
+  if (view !== "chat") app.dataset.panel = view;
+  $("#panel-pip").hidden = app.dataset.panel !== "pip";
+  $("#panel-chats").hidden = app.dataset.panel !== "chats";
+  for (const t of $$(".tabs [role=tab]")) t.setAttribute("aria-selected", String(narrow() ? t.dataset.go === view : t.dataset.go === app.dataset.panel));
+  if (view === "pip") setTimeout(() => { renderDots(); $("#dot").focus({ preventScroll: true }); }, 30);
+  if (view === "chats") renderThreads();
+  if (view === "chat") { scrollDown(true); if (!coarse) $("#input").focus({ preventScroll: true }); }
+}
+function openStudio(open) { go(open ? "pip" : "chat"); }
+
+const ago = (t) => {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 604800) return `${Math.floor(s / 86400)}d`;
+  return new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
+};
+
+function renderThreads() {
+  const box = $("#threads");
+  const list = [...S.chats].filter((c) => c.msgs.length || c.id === S.cur).sort((a, b) => b.at - a.at);
+  if (!list.some((c) => c.msgs.length)) { box.innerHTML = `<li class="none">No chats yet. Say something to ${esc(S.tree.root)}.</li>`; return; }
+  box.innerHTML = list.map((c) => {
+    return `<li data-chat="${esc(c.id)}" aria-current="${c.id === S.cur}"><button class="trow"><svg class="dot" id="th-${esc(c.id)}" viewBox="-1.08 -1.08 2.16 2.16" aria-hidden="true"></svg>
+      <span class="ttx"><span class="tline"><span class="tname"></span><span class="tago">${ago(c.at)}</span></span><span class="tsnip"></span></span></button>
+      ${c.msgs.length ? `<button class="tdel" data-del="${esc(c.id)}" aria-label="Delete this chat" title="Delete this chat">×</button>` : ""}</li>`;
+  }).join("");
+  list.forEach((c) => {
+    const li = box.querySelector(`li[data-chat="${CSS.escape(c.id)}"]`);
+    const first = c.msgs.find((m) => m.role === "user");
+    const last = [...c.msgs].reverse().find((m) => m.role === "assistant" && m.content);
+    $(".tname", li).textContent = first ? first.content.slice(0, 80) : "New chat";
+    $(".tsnip", li).textContent = last ? stripThink(last.content).replace(/\s+/g, " ").slice(0, 120) : "";
+    drawDot($("svg", li), S.tree, S.tree.root, { px: 44 });
+  });
+}
+
+function sharePip() {
+  const url = `${HOME}/?p=${encodeShare(S.tree)}`;
+  const text = `${print(S.tree)}: my pip, a dot full of dots`;
+  if (navigator.share) {
+    navigator.share({ title: "pip", text, url }).catch((e) => { if (e && e.name !== "AbortError") copyLink(text, url); });
+    return;
+  }
+  copyLink(text, url);
+}
+function copyLink(text, url) {
+  if (!navigator.clipboard) { toast(url, 6000); return; }
+  navigator.clipboard.writeText(`${text}\n${url}`).then(() => toast("Copied. Paste it to a friend."), () => toast(url, 6000));
+}
+
+// ---- talking ------------------------------------------------------------------------------------------------------
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, "$1<em>$2</em>")
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+}
+function blocks(text) {
+  let html = "", para = [], list = null;
+  const flushPara = () => { if (para.length) html += `<p>${para.map(inline).join("<br>")}</p>`; para = []; };
+  const flushList = () => { if (list) html += `<${list.t}>${list.items.map((x) => `<li>${inline(x)}</li>`).join("")}</${list.t}>`; list = null; };
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd();
+    let m;
+    if (!line.trim()) { flushPara(); flushList(); continue; }
+    if ((m = line.match(/^\s*[-*•]\s+(.*)$/)) || (m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
+      const t = /^\s*\d/.test(line) ? "ol" : "ul";
+      flushPara();
+      if (!list || list.t !== t) { flushList(); list = { t, items: [] }; }
+      list.items.push(m[1]);
+      continue;
+    }
+    flushList();
+    if ((m = line.match(/^#{1,6}\s+(.*)$/))) { flushPara(); html += `<h4>${inline(m[1])}</h4>`; continue; }
+    if ((m = line.match(/^>\s?(.*)$/))) { flushPara(); html += `<blockquote>${inline(m[1])}</blockquote>`; continue; }
+    para.push(line);
+  }
+  flushPara(); flushList();
+  return html;
+}
+function md(src) {
+  return String(src || "").split("```").map((part, i) => {
+    if (i % 2 === 0) return blocks(part);
+    const nl = part.indexOf("\n");
+    return `<pre><code>${esc((nl >= 0 ? part.slice(nl + 1) : part).replace(/\n$/, ""))}</code></pre>`;
+  }).join("");
+}
+
+const SUGGEST = ["Should I learn Rust or Zig next?", "Name my new cat.", "Plan a tiny weekend project for me.", "What's the strangest true fact you know?"];
+
+function renderChat() {
+  const box = $("#msgs");
+  if (!chat().length) {
+    box.innerHTML = `<div class="empty">
+      <svg class="dot" id="hero" viewBox="-1.08 -1.08 2.16 2.16" role="img" aria-label="${esc(S.tree.root)}"></svg>
+      <h2>Hi, I'm ${esc(S.tree.root)}.</h2>
+      <p>A dot full of dots. Every message goes to the pips inside me, the best ones answer, and I blend them into one reply.</p>
+      <div class="suggest">${SUGGEST.map((s) => `<button data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div>
+      ${hasKey() ? "" : `<div class="keynote">Demo mode: the pips light up, the words are placeholders. <button data-open="settings">Add a key</button></div>`}
+    </div>`;
+    const hero = $("#hero");
+    drawDot(hero, S.tree, S.tree.root, { px: hero.clientWidth || 200 });
+    applyLive();
+    return;
+  }
+  box.innerHTML = "";
+  chat().forEach((m, i) => box.appendChild(msgEl(m, i)));
+  scrollDown(true);
+}
+
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+function msgEl(m, i, live = false) {
+  const el = document.createElement("div");
+  if (m.role === "user") {
+    el.className = "line me" + (live ? "" : " still");
+    el.innerHTML = `<div class="said"></div><div class="stamp"></div>`;
+    $(".said", el).textContent = m.content;
+    $(".stamp", el).textContent = clock(m.at);
+    return el;
+  }
+  el.className = "line them" + (live ? "" : " still");
+  el.innerHTML = `<div class="said"></div><div class="inside"></div><div class="drafts" hidden></div><div class="stamp"></div>`;
+  fillBot(el, m);
+  return el;
+}
+
+/** The colours and root of the pip that answered, even after the pip changed. */
+function lookOf(m) {
+  if (m.tree) return { root: m.tree.root, color: (n) => (m.tree.pips[n] || {}).color, isMix: (n) => !!((m.tree.pips[n] || {}).kids || []).length };
+  const colors = m.colors || {};
+  return { root: m.root || S.tree.root, color: (n) => colors[n] || (S.tree.pips[n] || {}).color, isMix: (n) => ((m.trace || {}).items || {})[n]?.kind === "mix" };
+}
+
+function weightsOf(trace) {
+  const w = {};
+  for (const it of Object.values(trace.items || {})) if (it.weights && it.routed !== false) for (const k of it.chosen || []) w[k] = Math.max(w[k] || 0, it.weights[k]);
+  return w;
+}
+
+function fillBot(el, m) {
+  const look = lookOf(m);
+  const said = $(".said", el);
+  const text = stripThink(m.content);
+  if (m.error) {
+    said.className = "said err";
+    said.innerHTML = `<span></span>${m.code === "key" ? `<button class="btn small" data-open="settings">Key and models</button>` : ""}`;
+    $("span", said).textContent = m.error;
+  } else if (!text && m.live) {
+    said.className = "said typing";
+    said.textContent = liveLine(m) || "thinking…";
+  } else {
+    said.className = "said" + (m.live ? " caret" : "");
+    said.innerHTML = md(text) || (m.stopped ? "<p>(stopped)</p>" : "");
+  }
+  const trace = m.trace || { order: [], items: {} };
+  const w = weightsOf(trace);
+  const spoke = trace.order.filter((n) => n !== look.root);
+  const open = el.dataset.open === "1";
+  $(".inside", el).innerHTML = spoke.length ? spoke.map((n) => {
+    const it = trace.items[n] || {};
+    const pct = w[n] != null && w[n] < 0.999 ? ` <em>${Math.round(w[n] * 100)}%</em>` : "";
+    const live = m.live && S.live[n] && S.live[n].state === "thinking";
+    return `<span class="inside-chip${it.error ? " err" : ""}${live ? " live" : ""}" style="--c:${look.color(n) || "#999"}" title="${it.kind === "mix" ? "a mix" : "a voice"}"><i></i>${esc(n)}${pct}</span>`;
+  }).join("") + `<button class="inside-toggle" data-toggle aria-expanded="${open}">${open ? "hide ▴" : "inside ▾"}</button>` : "";
+  const drafts = $(".drafts", el);
+  drafts.hidden = !open;
+  if (open) drafts.innerHTML = trace.order.map((n) => {
+    const it = trace.items[n] || {};
+    const what = it.kind === "mix" ? (it.picked ? `passed up ${esc(it.picked)}'s draft` : it.chosen ? `blended ${it.chosen.map(esc).join(" + ")}` : "mix") : "voice";
+    const body = it.error ? `<p class="bad">${esc(it.error)}</p>` : it.picked ? "" : md(stripThink(it.text || "")) || "<p>…</p>";
+    return `<div class="draft" style="--c:${look.color(n) || "#999"}"><div class="dh"><b>${esc(n)}</b><span>${what}</span>${it.ms ? `<span>${(it.ms / 1000).toFixed(1)}s</span>` : ""}</div>${body}</div>`;
+  }).join("");
+  const u = m.usage;
+  $(".stamp", el).textContent = [clock(m.at), u ? `${u.calls} call${u.calls === 1 ? "" : "s"}` : "", u && u.prompt + u.completion ? `${(u.prompt + u.completion).toLocaleString()} tokens` : "",
+    u && u.cost ? `$${u.cost.toFixed(4)}` : "", u && u.ms ? `${(u.ms / 1000).toFixed(1)}s` : "", m.demo ? "demo" : "", m.stopped ? "stopped" : ""].filter(Boolean).join(" · ");
+}
+
+function liveLine(m) {
+  const thinking = Object.entries(S.live).filter(([, v]) => v.state === "thinking").map(([k]) => k);
+  const look = lookOf(m);
+  const leaves = thinking.filter((n) => !look.isMix(n));
+  const list = leaves.length ? leaves : thinking;
+  if (!list.length) return "";
+  if (!leaves.length) return list.length === 1 ? `${list[0]} is blending…` : `${list.join(", ")} blending…`;
+  return list.length === 1 ? `${list[0]} is thinking…` : `${list.slice(0, -1).join(", ")} and ${list.at(-1)} are thinking…`;
+}
+
+function scrollDown(force = false) {
+  const s = $("#scroll");
+  if (force || s.scrollHeight - s.scrollTop - s.clientHeight < 160) s.scrollTop = s.scrollHeight;
+}
+
+let paintRaf = 0;
+function paintSoon(el, m) {
+  if (paintRaf) return;
+  paintRaf = requestAnimationFrame(() => {
+    paintRaf = 0;
+    fillBot(el, m);
+    applyLive();
+    const line = liveLine(m);
+    if (line) { $("#status").textContent = line; $("#status").classList.add("busy"); }
+    scrollDown();
+  });
+}
+
+/** Mark a pip skipped, and everything inside it that nobody else is using right now. */
+function skip(tree, name) {
+  const L = S.live[name];
+  if (L && L.state) return;
+  S.live[name] = { state: "skipped" };
+  for (const k of tree.pips[name].kids) skip(tree, k);
+}
+
+function onTurnEvent(e, m, el) {
+  const items = m.trace.items;
+  const it = (items[e.name] ||= { kind: "voice", text: "" });
+  if (e.type === "start") {
+    it.kind = e.kind; it.text = "";
+    if (!m.trace.order.includes(e.name)) m.trace.order.push(e.name);
+    S.live[e.name] = { ...(S.live[e.name] || {}), state: "thinking" };
+  } else if (e.type === "gate") {
+    it.weights = e.weights; it.chosen = e.chosen; it.routed = e.routed;
+    if (e.routed) for (const k of e.chosen) S.live[k] = { ...(S.live[k] || {}), w: e.weights[k] };
+    for (const k of e.skipped) skip(m.tree, k);
+  } else if (e.type === "token") {
+    it.text += e.delta;
+    if (e.name === m.tree.root) m.content += e.delta;
+  } else if (e.type === "done") {
+    it.text = e.text; it.ms = e.ms;
+    S.live[e.name] = { ...(S.live[e.name] || {}), state: "done" };
+    if (e.name === m.tree.root) m.content = e.text;
+  } else if (e.type === "error") {
+    it.error = e.error;
+    S.live[e.name] = { ...(S.live[e.name] || {}), state: "error" };
+  }
+  paintSoon(el, m);
+}
+
+async function post(body, signal) {
+  return fetch("/api/chat", {
+    method: "POST", signal,
+    headers: { "content-type": "application/json", "x-llm-key": S.cfg.key, "x-llm-base": S.cfg.provider === "custom" ? S.cfg.base : PROVIDERS[S.cfg.provider].base },
+    body: JSON.stringify(body),
+  });
+}
+
+async function modelCall({ kind, model, system, messages, onToken, signal }) {
+  const body = {
+    model: model || S.cfg.model,
+    messages: [{ role: "system", content: system }, ...messages],
+    stream: true,
+    temperature: kind === "gate" ? 0.2 : kind === "blend" ? 0.7 : 0.85,
+    max_tokens: kind === "gate" ? 200 : kind === "blend" ? 900 : 450,
+    stream_options: { include_usage: true },
+  };
+  if (!body.model) throw Object.assign(new Error("Pick a default model in Key & models first."), { code: "key" });
+  if (S.cfg.provider === "venice") body.venice_parameters = { include_venice_system_prompt: false };
+  if (S.cfg.provider === "openrouter") body.usage = { include: true };
+  let r = await post(body, signal);
+  if (r.status === 400 && (body.stream_options || body.venice_parameters || body.usage)) {
+    await r.text();
+    delete body.stream_options; delete body.venice_parameters; delete body.usage;   // a provider that refuses the extras
+    r = await post(body, signal);
+  }
+  if (!r.ok) {
+    const t = await r.text();
+    let msg = t.slice(0, 240);
+    try { const j = JSON.parse(t); msg = (j.error && (j.error.message || j.error)) || j.message || msg; } catch {}
+    const key = r.status === 401 || (r.status === 400 && /key/i.test(String(msg)) && !hasKey());
+    throw Object.assign(new Error(`${r.status === 401 ? "The provider didn't take that key" : `${body.model} said no (${r.status})`}: ${String(msg).slice(0, 240)}`), { code: key ? "key" : "" });
+  }
+  if (!(r.headers.get("content-type") || "").includes("event-stream")) {
+    const j = await r.json();
+    const text = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "";
+    if (text && onToken) onToken(text);
+    return { text, usage: j.usage };
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "", text = "", usage = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (!data || data === "[DONE]") continue;
+      let j;
+      try { j = JSON.parse(data); } catch { continue; }
+      if (j.error) throw new Error(String(j.error.message || j.error).slice(0, 240));
+      const d = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+      if (d) { text += d; if (onToken) onToken(d); }
+      if (j.usage) usage = j.usage;
+    }
+  }
+  return { text, usage };
+}
+
+const demoCall = (tree) => async (opts) => {
+  await sleep(350 + seeded(opts.name + opts.kind) * 900);
+  const text = demoReply(opts, tree);
+  if (opts.onToken) for (const w of text.split(/(?<= )/)) {
+    if (opts.signal && opts.signal.aborted) throw new DOMException("stopped", "AbortError");
+    opts.onToken(w);
+    await sleep(22);
+  }
+  return { text, usage: {} };
+};
+
+async function send(text) {
+  text = String(text || "").trim();
+  if (!text || S.busy) return;
+  if (chat().length === 0) $("#msgs").innerHTML = "";
+  const user = { role: "user", content: text, at: Date.now() };
+  const m = { role: "assistant", content: "", at: Date.now(), tree: structuredClone(S.tree), trace: { order: [], items: {} }, live: true };
+  const history = [...chat().filter((x) => !x.error && x.content), user].map((x) => ({ role: x.role, content: stripThink(x.content) }));
+  chat().push(user, m);
+  $("#msgs").append(msgEl(user, chat().length - 2, true));
+  const el = msgEl(m, chat().length - 1, true);
+  $("#msgs").append(el);
+  scrollDown(true);
+  const ctl = new AbortController();
+  S.busy = ctl;
+  S.live = {};
+  setBusy(true);
+  const demo = !hasKey();
+  try {
+    const out = await think(m.tree, history, { call: demo ? demoCall(m.tree) : modelCall, onEvent: (e) => onTurnEvent(e, m, el), signal: ctl.signal });
+    m.content = out.text;
+    m.trace = out.trace;
+    m.usage = { ...out.usage, ms: Date.now() - m.at };
+    if (demo) m.demo = true;
+  } catch (e) {
+    if (e && e.name === "AbortError") m.stopped = true;
+    else { m.error = String((e && e.message) || e); if (e && e.code) m.code = e.code; }
+  } finally {
+    delete m.live;
+    m.root = m.tree.root;
+    m.colors = Object.fromEntries(Object.entries(m.tree.pips).map(([n, p]) => [n, p.color]));
+    delete m.tree;
+    curChat().at = Date.now();
+    S.busy = null;
+    if (paintRaf) { cancelAnimationFrame(paintRaf); paintRaf = 0; }
+    fillBot(el, m);
+    saveChat();
+    setBusy(false);
+    renderThreads();
+    scrollDown();
+    setTimeout(() => { if (!S.busy) { S.live = {}; applyLive(); } }, 1600);
+  }
+}
+
+function setBusy(on) {
+  const b = $("#send");
+  b.classList.toggle("stop", on);
+  b.setAttribute("aria-label", on ? "Stop" : "Send");
+  b.title = on ? "Stop" : "Send (Enter)";
+  applyLive();
+  renderHeader();
+}
+
+function bindChat() {
+  const input = $("#input");
+  const grow = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, innerHeight * 0.4) + "px"; };
+  let listen;
+  input.addEventListener("input", () => {
+    grow();
+    for (const d of $$(".dot")) d.classList.add("listening");
+    clearTimeout(listen);
+    listen = setTimeout(() => $$(".dot").forEach((d) => d.classList.remove("listening")), 1200);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !coarse) { e.preventDefault(); submit(); }
+  });
+  const submit = () => {
+    if (S.busy) { S.busy.abort(); return; }
+    const t = input.value;
+    if (!t.trim()) { input.focus(); return; }
+    input.value = ""; grow();
+    send(t);
+  };
+  $("#send").addEventListener("click", submit);
+  $("#msgs").addEventListener("click", (e) => {
+    const say = e.target.closest("[data-say]");
+    if (say) { send(say.dataset.say); return; }
+    const t = e.target.closest("[data-toggle]");
+    if (t) {
+      const el = t.closest(".line");
+      el.dataset.open = el.dataset.open === "1" ? "0" : "1";
+      const i = [...$("#msgs").children].indexOf(el);
+      const m = chat()[i];
+      if (m) fillBot(el, m);
+    }
+    if (e.target.closest("#hero")) openStudio(true);
+  });
+  $("#newChat").addEventListener("click", () => {
+    if (S.busy) S.busy.abort();
+    if (chat().length) S.cur = newChatObj().id;
+    saveChat(); S.live = {};
+    renderChat(); renderHeader(); renderThreads();
+    if (narrow()) go("chat"); else input.focus();
+  });
+  $(".tabs").addEventListener("click", (e) => { const t = e.target.closest("[data-go]"); if (t) go(t.dataset.go); });
+  $("#threads").addEventListener("click", (e) => {
+    const del = e.target.closest("[data-del]");
+    if (del) {
+      const id = del.dataset.del;
+      if (S.busy && id === S.cur) S.busy.abort();
+      S.chats = S.chats.filter((c) => c.id !== id);
+      if (S.cur === id) S.cur = (S.chats.find((c) => c.msgs.length) || newChatObj()).id;
+      saveChat(); renderThreads(); renderChat(); renderHeader();
+      toast("Chat deleted.");
+      return;
+    }
+    const li = e.target.closest("li[data-chat]");
+    if (!li) return;
+    if (S.busy && li.dataset.chat !== S.cur) S.busy.abort();
+    S.cur = li.dataset.chat;
+    store.set("pip.cur", S.cur);
+    S.live = {};
+    renderChat(); renderThreads(); renderHeader();
+    if (narrow()) go("chat");
+  });
+}
+
+// ---- key & models --------------------------------------------------------------------------------------------------
+const draft = { provider: "venice" };
+
+function openSettings() {
+  Object.assign(draft, S.cfg);
+  $("#key").value = S.cfg.key;
+  $("#base").value = S.cfg.base;
+  $("#model").value = S.cfg.model;
+  draft.accent = S.cfg.accent === "pip" ? "pip" : "bw";
+  for (const x of $$("#accentSeg [data-accent]")) x.setAttribute("aria-checked", String(x.dataset.accent === draft.accent));
+  paintProviders();
+  const u = totals();
+  $("#usageTotal").textContent = u.calls ? `This chat so far: ${u.calls} calls · ${(u.prompt + u.completion).toLocaleString()} tokens${u.cost ? ` · $${u.cost.toFixed(4)}` : ""}.` : "";
+  $("#iosHint").hidden = !(/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone);
+  $("#settings").showModal();
+  if (S.cfg.key) loadModels(false);
+}
+
+function paintProviders() {
+  $("#providers").innerHTML = Object.entries(PROVIDERS).map(([id, p]) => `<button role="radio" data-provider="${id}" aria-checked="${draft.provider === id}">${p.label}</button>`).join("");
+  const p = PROVIDERS[draft.provider];
+  $("#baseRow").hidden = draft.provider !== "custom";
+  $("#keyLink").hidden = !p.keyUrl;
+  $("#keyLink").href = p.keyUrl || "#";
+  $("#keyLink").textContent = `get a ${p.label} key`;
+}
+
+let modelsReq = 0;
+async function loadModels(pickDefault = true) {
+  const key = $("#key").value.trim();
+  const base = draft.provider === "custom" ? $("#base").value.trim() : PROVIDERS[draft.provider].base;
+  const note = $("#modelsNote");
+  if (!key || !base) { note.textContent = ""; return; }
+  const req = ++modelsReq;
+  note.textContent = "Looking up models…";
+  try {
+    const r = await fetch("/api/models", { headers: { "x-llm-key": key, "x-llm-base": base } });
+    const j = await r.json().catch(() => ({}));
+    if (req !== modelsReq) return;
+    if (!r.ok) throw new Error((j.error && (j.error.message || j.error)) || `HTTP ${r.status}`);
+    let ids = (j.data || j.models || []).filter((m) => m && m.id && (!m.type || m.type === "text")).map((m) => String(m.id));
+    if (draft.provider === "openai") ids = ids.filter((id) => !/(embedding|tts|whisper|dall-e|audio|realtime|transcribe|image|moderation|search|davinci|babbage)/.test(id));
+    ids = [...new Set(ids)].filter((id) => MODEL.test(id)).sort();
+    S.models = { provider: draft.provider, ids };
+    store.set("pip.models", S.models);
+    fillModels();
+    const cur = $("#model").value.trim();
+    if (pickDefault || !cur || !ids.includes(cur)) {
+      const pick = PROVIDERS[draft.provider].prefer.find((id) => ids.includes(id)) || (ids.includes(cur) ? cur : ids[0]) || cur;
+      if (!cur || !ids.includes(cur)) $("#model").value = pick || "";
+    }
+    note.textContent = ids.length ? `${ids.length} models. Pips can each use a different one.` : "The provider listed no models: type a model name.";
+  } catch (e) {
+    if (req === modelsReq) note.textContent = `That didn't work: ${String(e.message || e).slice(0, 160)}`;
+  }
+}
+
+function fillModels() {
+  $("#models").innerHTML = (S.models.ids || []).map((id) => `<option value="${esc(id)}">`).join("");
+}
+
+function bindSettings() {
+  const dlg = $("#settings");
+  $("#settingsBtn").addEventListener("click", openSettings);
+  $("#keyPill").addEventListener("click", openSettings);
+  $("#accentSeg").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-accent]");
+    if (!b) return;
+    draft.accent = b.dataset.accent;
+    for (const x of $$("#accentSeg [data-accent]")) x.setAttribute("aria-checked", String(x.dataset.accent === draft.accent));
+  });
+  document.addEventListener("click", (e) => { if (e.target.closest('[data-open="settings"]')) openSettings(); });
+  $("#closeSettings").addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  $("#providers").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-provider]");
+    if (!b || b.dataset.provider === draft.provider) return;
+    draft.provider = b.dataset.provider;
+    $("#model").value = "";
+    $("#models").innerHTML = "";
+    paintProviders();
+    loadModels(true);
+  });
+  let t;
+  $("#key").addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => loadModels(!$("#model").value), 600); });
+  $("#base").addEventListener("change", () => loadModels(true));
+  $("#saveSettings").addEventListener("click", () => {
+    const base = $("#base").value.trim().replace(/\/+$/, "");
+    const model = $("#model").value.trim();
+    if (draft.provider === "custom" && !/^https:\/\/[^\s/]+\.[^\s]+$/.test(base)) { toast("The base URL needs https, like https://example.com/v1."); return; }
+    if (model && !MODEL.test(model)) { toast("That model name has characters it shouldn't."); return; }
+    const had = hasKey();
+    S.cfg = { provider: draft.provider, key: $("#key").value.trim(), base: draft.provider === "custom" ? base : "", model, accent: draft.accent };
+    store.set("pip.cfg", S.cfg);
+    dlg.close();
+    applyAccent(); renderHeader(); renderInspector();
+    if (!chat().length) renderChat();
+    if (!had && hasKey()) toast(`${S.tree.root} has a brain now. Say something.`);
+  });
+  $("#forgetKey").addEventListener("click", () => {
+    S.cfg = { ...S.cfg, key: "" };
+    store.set("pip.cfg", S.cfg);
+    $("#key").value = "";
+    toast("Key forgotten. Back to demo mode.");
+    renderHeader();
+    if (!chat().length) renderChat();
+  });
+  $("#hardRefresh").addEventListener("click", hardRefresh);
+}
+
+// ---- app bits: install, updates, offline ------------------------------------------------------------------------
+async function hardRefresh() {
+  try {
+    if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+  } catch {}
+  location.reload();
+}
+
+async function checkUpdate() {
+  if (!REV || REV === "dev" || REV.startsWith("__")) return;
+  try {
+    const j = await (await fetch("/api/health", { cache: "no-store" })).json();
+    if (j.rev && j.rev !== REV) $("#updatePill").hidden = false;
+  } catch {}
+}
+
+function bindApp() {
+  let deferred = null;
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; $("#installBtn").hidden = false; });
+  addEventListener("appinstalled", () => { $("#installBtn").hidden = true; deferred = null; });
+  $("#installBtn").addEventListener("click", async () => {
+    if (!deferred) return;
+    deferred.prompt();
+    await deferred.userChoice.catch(() => null);
+    deferred = null;
+    $("#installBtn").hidden = true;
+  });
+  $("#updatePill").addEventListener("click", hardRefresh);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
+  setInterval(checkUpdate, 10 * 60 * 1000);
+  addEventListener("keydown", (e) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (e.key === "/" && !typing && !$("#settings").open) { e.preventDefault(); $("#input").focus(); }
+    if (e.key === "Escape" && narrow() && $("#app").dataset.view !== "chat" && !$("#settings").open && !typing) go("chat");
+  });
+  let rz;
+  addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(renderDots, 150); });
+  addEventListener("load", () => {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    checkUpdate();
+  });
+}
+
+// ---- start ---------------------------------------------------------------------------------------------------------
+function start() {
+  bindStudio(); bindChat(); bindSettings(); bindApp();
+  fillModels();
+  const shared = new URLSearchParams(location.search).get("p");
+  if (shared) {
+    const t = decodeShare(shared);
+    if (t && print(t) + JSON.stringify(t) !== print(S.tree) + JSON.stringify(S.tree)) {
+      S.mine = S.tree; S.tree = t; S.viewingShared = true; S.path = [t.root];
+      $("#sharedShape").textContent = print(t);
+      $("#sharedBanner").hidden = false;
+    } else if (!t) toast("That share link didn't hold a pip.");
+  }
+  renderAll();
+  renderChat();
+  go(S.viewingShared && narrow() ? "pip" : "chat");
+}
+start();
