@@ -111,6 +111,7 @@ export function normalize(input) {
       k: Math.min(LIMITS.kids, Math.max(1, k)),
       merge: raw.merge === "pick" ? "pick" : "blend",
       web: raw.web === true,
+      dot: raw.dot === true && isEmoji(name),   // an emoji pip drawn as a plain coloured dot instead
     };
     order.push(name);
   };
@@ -147,6 +148,9 @@ export function nextColor(tree) {
 
 /** Emoji a new pip can be, in order. */
 export const NEW_PIPS = ["🦊", "🐝", "🌸", "⚡", "🎲", "🪄", "🫧", "🐙", "🍵", "🌙", "🔥", "🧪", "🛠️", "📚", "🎭", "💡", "👀", "🦾", "🐸", "🍄", "🧊", "🎧", "🌈", "🦋"];
+
+/** Whether a pip shows as its emoji (else it's a coloured dot: a word pip, or an emoji pip set to look like one). */
+export const showsEmoji = (tree, n) => isEmoji(n) && !(tree.pips[n] || {}).dot;
 
 /** How to say a pip's name in a sentence: emoji pips are "pip 🦄", word pips are themselves. */
 export const called = (n) => (isEmoji(n) ? `pip ${n}` : n);
@@ -271,6 +275,7 @@ export function encodeShare(tree) {
   for (const [n, p] of Object.entries(t.pips)) {
     const o = { c: p.color };
     if (p.web) o.w = 1;
+    if (p.dot) o.d = 1;
     if (p.persona) o.p = p.persona;
     if (p.model) o.m = p.model;
     if (p.kids.length) { o.i = p.kids; if (p.k !== 2) o.k = p.k; if (p.merge !== "blend") o.g = p.merge; }
@@ -292,7 +297,7 @@ export function decodeShare(text) {
     for (const [n, p] of Object.entries(o.p)) {
       if (!p || typeof p !== "object") return null;
       pips[n] = { color: p.c, persona: typeof p.p === "string" ? p.p : "", model: typeof p.m === "string" ? p.m : "",
-        kids: Array.isArray(p.i) ? p.i : [], k: p.k, merge: p.g, web: p.w === 1 };
+        kids: Array.isArray(p.i) ? p.i : [], k: p.k, merge: p.g, web: p.w === 1, dot: p.d === 1 };
     }
     return normalize({ v: 1, root: o.r, pips });
   } catch {

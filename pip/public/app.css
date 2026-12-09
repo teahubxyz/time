@@ -138,7 +138,7 @@ input, textarea, select { font: inherit; color: inherit; }
 .threads li { position: relative; }
 .threads li[aria-current="true"] .trow { background: var(--accent-soft); }
 .trow .ava { width: 36px; height: 36px; }
-.trow .ava-txt { font-size: 27px; }
+.trow .emo-txt { font-size: 27px; }
 .ttx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .tline { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .tname { font: 600 15px/1.25 var(--ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -197,13 +197,20 @@ input, textarea, select { font: inherit; color: inherit; }
 /* the chat */
 .chathead { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: calc(10px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line2); background: var(--paper); }
 .whoface { border: 0; background: none; padding: 0; border-radius: 50%; flex: none; }
-.ava { width: 40px; height: 40px; flex: none; display: grid; place-items: center; }
-.ava.sm { width: 30px; height: 30px; margin-right: -2px; }
-.ava-img, .ava .dot { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-select: none; }
-.ava-txt { font-size: 30px; line-height: 1; }
-.ava.sm .ava-txt { font-size: 23px; }
-.whoface:hover .ava-img { transform: scale(1.06); }
-.ava-img { transition: transform 200ms var(--ease); }
+.whoface.sm { border-radius: 50%; margin-right: -2px; }
+.ava { width: 40px; height: 40px; flex: none; display: block; perspective: 320px; }
+.ava.sm { width: 32px; height: 32px; }
+
+/* a pip's face, as a flip card: emoji (or dot) on the front, the dot with its pips on the back */
+.flip { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 560ms cubic-bezier(.3, 1.4, .5, 1); }
+.flip.flipped { transform: rotateY(180deg); }
+@media (hover: hover) { .whoface:hover .flip, .whoface:focus-visible .flip { transform: rotateY(180deg); } }
+.face { position: absolute; inset: 0; display: grid; place-items: center; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.face.back { transform: rotateY(180deg); }
+.face .dot, .face .emo-img { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-select: none; }
+.pdot { display: block; width: 88%; height: 88%; border-radius: 50%; background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0) 50%), var(--c); }
+.emo-txt { font-size: 30px; line-height: 1; }
+.ava.sm .emo-txt { font-size: 24px; }
 .whotx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .whotx b { font: 600 16px/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .whotx small { font: 12px/1.35 var(--ui); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -321,6 +328,7 @@ input, textarea, select { font: inherit; color: inherit; }
 .emo-row button { width: 32px; height: 32px; border: 0; border-radius: 9px; background: transparent; font-size: 19px; line-height: 1; padding: 0; }
 .emo-row button:hover { background: var(--well2); }
 .emo-row button[aria-pressed="true"] { background: var(--ink); }
+.emo-row .be-dot i { display: block; width: 18px; height: 18px; margin: auto; border-radius: 50%; background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0) 50%), var(--c); }
 
 /* the model picker */
 .sheet.wide { width: min(640px, calc(100vw - 24px)); }

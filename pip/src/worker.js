@@ -1,5 +1,6 @@
 // pip.moe: the page and a thin model proxy in one Worker (no dependencies; dev.mjs runs the same module under Node).
-//   GET  /                     the page (index.html with its revision and home address filled in)
+//   GET  /                     the landing page (landing.html with its revision and home address filled in)
+//   GET  /chat                 the chat (index.html, likewise); old /?p= share links land here
 //   GET  /sw.js                the service worker, written for this revision, never cached
 //   GET  /app.js, /pip.js, /app.css, /manifest.webmanifest, icons, /og.png ...   from assets.js (built from public/)
 //   GET  /emoji/<seq>.png      a Noto emoji, still (googlefonts/noto-emoji, Apache 2.0); <seq> is its code points in hex, joined by _
@@ -149,7 +150,7 @@ async function api(req, env, url) {
 }
 
 export function serviceWorker(rev) {
-  const shell = ["/", "/app.css", "/app.js", "/pip.js", "/manifest.webmanifest", "/favicon.svg", "/favicon-32.png", "/icon-192.png"];
+  const shell = ["/", "/chat", "/app.css", "/app.js", "/pip.js", "/dot.js", "/landing.css", "/landing.js", "/manifest.webmanifest", "/favicon.svg", "/favicon-32.png", "/icon-192.png"];
   return `// pip's service worker, revision ${rev}: network first, the cache when offline. Never touches /api/.
 const C = "pip-${rev}";
 const SHELL = ${JSON.stringify(shell)};
@@ -158,11 +159,12 @@ self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => 
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api/")) return;
-  const key = e.request.mode === "navigate" ? "/" : e.request;
+  const page = u.pathname === "/chat" ? "/chat" : "/";
+  const key = e.request.mode === "navigate" ? page : e.request;
   e.respondWith(fetch(e.request).then((r) => {
-    if (r.ok) { const copy = r.clone(); caches.open(C).then((c) => c.put(key, copy)); }
+    if (r.ok && !r.redirected) { const copy = r.clone(); caches.open(C).then((c) => c.put(key, copy)); }
     return r;
-  }).catch(() => caches.match(key).then((r) => r || caches.match("/"))));
+  }).catch(() => caches.match(key).then((r) => r || caches.match(page))));
 });
 `;
 }
@@ -191,10 +193,12 @@ async function emoji(seq, kind) {
   return new Response("no such emoji", { status: 404, headers: { "cache-control": "public, max-age=86400" } });
 }
 
-export function page(env, origin) {
+/** One of the two pages with its revision and home address filled in: "/index.html" (the chat) or "/landing.html". */
+export function page(env, origin, which = "/index.html") {
   const home = (env.HOME || origin).replace(/\/+$/, "");
-  return ASSETS["/index.html"][2].replaceAll("__REV__", env.REV || "dev").replaceAll("__HOME__", home);
+  return ASSETS[which][2].replaceAll("__REV__", env.REV || "dev").replaceAll("__HOME__", home);
 }
+const PAGES = { "/": "/landing.html", "/chat": "/index.html" };
 
 export default {
   async fetch(req, env = {}) {
@@ -205,15 +209,19 @@ export default {
       return json({ error: "pip tripped over something: " + String((e && e.message) || e).slice(0, 200) }, 502);
     }
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405 });
-    if (url.pathname === "/" || url.pathname === "/index.html")
-      return new Response(page(env, url.origin), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache",
+    // share links used to be /?p=...; they open the chat now
+    if (url.pathname === "/" && (url.searchParams.has("p") || url.searchParams.has("t")))
+      return Response.redirect(url.origin + "/chat" + url.search, 302);
+    if (url.pathname === "/index.html" || url.pathname === "/landing.html" || url.pathname === "/chat/") return Response.redirect(url.origin + (url.pathname === "/chat/" ? "/chat" : "/"), 301);
+    if (Object.hasOwn(PAGES, url.pathname))
+      return new Response(page(env, url.origin, PAGES[url.pathname]), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache",
         "content-security-policy": CSP, "x-frame-options": "DENY", "referrer-policy": "same-origin", "x-content-type-options": "nosniff" } });
     if (url.pathname === "/sw.js")
       return new Response(serviceWorker(env.REV || "dev"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } });
     if (url.pathname === "/favicon.ico") return Response.redirect(url.origin + "/favicon-32.png", 301);
     const em = url.pathname.match(/^\/emoji\/([0-9a-f_]{2,80})\.(png|webp)$/);
     if (em) return emoji(em[1], em[2]);
-    const asset = Object.hasOwn(ASSETS, url.pathname) && url.pathname !== "/index.html" && ASSETS[url.pathname];
+    const asset = Object.hasOwn(ASSETS, url.pathname) && !Object.values(PAGES).includes(url.pathname) && ASSETS[url.pathname];
     if (!asset) return new Response("not found", { status: 404 });
     const [type, cache, body, binary] = asset;
     const bytes = binary ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : body;

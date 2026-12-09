@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pip · a dot full of dots</title>
+<meta name="description" content="pip is a mixture of experts you build out of emoji: pips inside pips, each with its own model. Ask once; the best ones answer and pip braids them into one reply.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17191d" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="__HOME__/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="pip">
+<meta property="og:url" content="__HOME__/">
+<meta property="og:title" content="pip · a dot full of dots">
+<meta property="og:description" content="A mixture of experts you build out of emoji. Put pips inside pips, give each its own model, and watch the best ones answer.">
+<meta property="og:image" content="__HOME__/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="pip: one lavender dot beside the words a dot full of dots">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="pip · a dot full of dots">
+<meta name="twitter:description" content="A mixture of experts you build out of emoji. Put pips inside pips, give each its own model, and watch the best ones answer.">
+<meta name="twitter:image" content="__HOME__/og.png">
+<meta name="pip-rev" content="__REV__">
+<meta name="pip-home" content="__HOME__">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/landing.css">
+<script type="module" src="/landing.js"></script>
+</head>
+<body class="landing">
+<header class="lnav">
+  <a class="brand" href="/" aria-label="pip home"><i class="logo" aria-hidden="true"></i>pip</a>
+  <nav>
+    <button class="pill" id="installBtn" hidden>install</button>
+    <button class="pill" id="shareBtn" aria-label="Share pip">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0l-4 4m4-4l4 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg>share</button>
+    <a class="cta small" href="/chat" id="navCta">Open pip</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <button class="hcard" id="heroCard" aria-label="Turn pip over">
+      <span class="ava big" id="heroAva" aria-hidden="true"></span>
+    </button>
+    <p class="flipnote" id="flipNote">tap to turn me over</p>
+    <h1>A dot full of dots.</h1>
+    <p class="lede">pip is a mixture of experts you build out of emoji. Put pips inside pips, give each one its own model, and ask once. The best pips answer, and pip braids them into one reply.</p>
+    <div class="ctas">
+      <a class="cta" href="/chat" id="heroCta">Start chatting</a>
+      <a class="ghost" href="#shapes">Start from a shape</a>
+    </div>
+    <p class="fine">Bring your own key: Venice by default, or OpenRouter, OpenAI or any compatible API. It stays in your browser. No key yet? The demo shows the pips at work.</p>
+  </section>
+
+  <section class="band shape">
+    <div class="wrap two">
+      <div>
+        <h2>Write it like a sentence</h2>
+        <p>Your pip is the outer dot. Every pip inside it can be a mix of its own, up to six deep, and a pip can sit in more than one mix.</p>
+        <code class="notation" id="shapeLine">🦄(🎨(💭, 🦉), 🧭(🦉, 🔭))</code>
+        <ul class="legend">
+          <li><b>🦄</b> is your pip, the one voice you talk to.</li>
+          <li><b>🎨</b> imagines and <b>🧭</b> keeps it grounded.</li>
+          <li><b>🦉</b> sits in both halves. A shared pip thinks once per message, and both of them hear it.</li>
+        </ul>
+      </div>
+      <svg class="dot shapedot" id="shapeDot" role="img" aria-label="The shape drawn as a dot full of dots"></svg>
+    </div>
+  </section>
+
+  <section class="band" id="shapes">
+    <div class="wrap">
+      <h2>Start from a shape</h2>
+      <p class="sub">Pick one, then make it yours: rename, recolour, nest, share.</p>
+      <div class="cards" id="cards"></div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <h2>What a pip can do</h2>
+      <div class="feats" id="feats"></div>
+    </div>
+  </section>
+
+  <section class="band last">
+    <div class="wrap end">
+      <i class="logo big" aria-hidden="true"></i>
+      <h2>Ready when you are.</h2>
+      <a class="cta" href="/chat" id="endCta">Open pip</a>
+    </div>
+  </section>
+</main>
+
+<footer class="lfoot">
+  <span class="brand small"><i class="logo" aria-hidden="true"></i>pip.moe</span>
+  <span>Bring your own key · works offline · install it as an app</span>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

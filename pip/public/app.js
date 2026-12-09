@@ -1,8 +1,9 @@
 // pip.moe: the page. The pure parts (shape, notation, layout, one turn of thinking) live in pip.js.
 import {
   STARTER, PALETTE, LIMITS, MODEL, normalize, parse, print, layout, parentsOf, dfsOrder, nextColor, nextName,
-  encodeShare, decodeShare, think, demoReply, seeded, stripThink, isName, isEmoji, called, NEW_PIPS, TEMPLATES,
+  encodeShare, decodeShare, think, demoReply, seeded, stripThink, isName, isEmoji, showsEmoji, called, NEW_PIPS, TEMPLATES,
 } from "./pip.js";
+import { drawDot, flipCard, noAnim, luminance, KIND_ICON } from "./dot.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -12,6 +13,7 @@ const REV = meta("pip-rev");
 const HOME = (/^https?:\/\//.test(meta("pip-home")) ? meta("pip-home") : location.origin).replace(/\/+$/, "");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const coarse = matchMedia("(pointer: coarse)").matches;
+const canHover = matchMedia("(hover: hover)").matches;
 
 // ---- storage (memory when the browser won't keep things) -----------------------------------------------------------
 const mem = {};
@@ -32,7 +34,6 @@ const PROVIDERS = {
 
 // ---- the models: what each one is, can do, and costs (Venice's list says the most) ----------------------------------
 const TAGS = [["uncensored", /uncensor/i], ["abliterated", /abliterat/i], ["heretic", /heretic/i]];
-const KIND_ICON = { image: "🎨", video: "🎬", music: "🎵", tts: "🗣️", asr: "👂", embedding: "🧮", upscale: "🔍", inpaint: "🖌️", text: "💬" };
 
 /** One model as pip sees it: {id, name, type, sees, web, reasons, tools, code, tags, privacy, price: {in, out, image}, ctx, desc}. */
 function modelInfo(provider, m) {
@@ -174,118 +175,7 @@ function toast(text, ms = 2600, action = null) {
   toast.t = setTimeout(() => t.classList.remove("on"), ms);
 }
 
-// ---- drawing a pip ----------------------------------------------------------------------------------------------
-function luminance(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-const eyeOf = (c) => (luminance(c) > 0.3 ? "#271c38" : "#fff7fd");
-/** An emoji as Noto names it: code points in hex, joined by _, without the variation selector. */
-const seqOf = (e) => [...e].map((c) => c.codePointAt(0).toString(16)).filter((h) => h !== "fe0f").join("_");
-const noAnim = new Set();   // emoji Google hasn't animated: they stay still
-const noto = (e, size = 0.86, y = 0) => `<image class="noto" href="/emoji/${seqOf(e)}.png" data-seq="${seqOf(e)}" data-e="${esc(e)}" x="${-size}" y="${(y - size).toFixed(3)}" width="${size * 2}" height="${size * 2}"/>`;
-
-/** Draw `root` and everything inside it into an <svg viewBox="-1.08 -1.08 2.16 2.16">. `px` is roughly how wide it shows,
- *  which decides how much detail (faces, cheeks, names) is worth drawing. */
-function drawDot(svg, tree, root, { px = 320, labels = false, badges = false, head = false } = {}) {
-  const unit = px / 2.16;
-  const nodes = layout(tree, root, { min: 2.2 / unit });
-  // With `head`, an emoji mix wears its emoji above the dot instead of on its rim (the svg grows taller to make room).
-  head = head && isEmoji(root) && !!(tree.pips[root] || {}).kids?.length;
-  svg.setAttribute("viewBox", head ? "-1.08 -1.46 2.16 2.54" : "-1.08 -1.08 2.16 2.16");
-  svg.classList.toggle("headed", head);
-  const parents = parentsOf(tree);
-  const caps = badges ? capsFor(tree) : null;
-  const gid = svg.id + "-shine";
-  let h = `<defs><radialGradient id="${gid}" cx=".34" cy=".28" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>`;
-  for (const n of nodes) {
-    const p = tree.pips[n.name];
-    const rp = n.r * unit;
-    const shared = (parents[n.name] || []).length > 1;
-    const cls = `pip ${n.mix ? "mix" : "leaf"}${n.depth === 0 ? " root" : ""}${shared ? " shared" : ""}`;
-    const style = `--c:${p.color};--eye:${eyeOf(p.color)};--blink:${(seeded(n.key) * 5.5).toFixed(2)}s`;
-    h += `<g class="${cls}" data-name="${esc(n.name)}" data-key="${esc(n.key)}" style="${style}" transform="translate(${n.x.toFixed(4)} ${n.y.toFixed(4)}) scale(${n.r.toFixed(4)})">`;
-    h += `<title>${esc(called(n.name))}${n.mix ? ` (${p.kids.length} inside)` : ""}</title><circle class="halo" r="1"/><g class="body">`;
-    const emoji = isEmoji(n.name);
-    if (n.mix) {
-      // The root is the dot; mixes inside it are just a dotted line in their colour, wearing their emoji on the rim.
-      h += `<circle class="ring${n.depth ? " inner" : ""}" r="1"/>`;
-      const rb = Math.min(0.24, 0.13 / n.r);   // the emoji on a mix's rim: the same size on the root as on a small mix
-      if (emoji && rp >= 12 && !(head && !n.depth)) h += `${n.depth ? "" : `<circle class="rim-bg" cy="-1" r="${rb.toFixed(3)}"/>`}${noto(n.name, rb * 0.82, -1)}`;
-    } else if (emoji) {
-      // An emoji pip inside the dot is just its emoji (Noto, animated while it works); alone, it sits on a circle of its colour.
-      h += n.depth ? `<circle class="hit" r="1"/>` : `<circle class="tint" r="1"/><circle r="1" fill="url(#${gid})"/>`;
-      if (rp >= 4) h += noto(n.name, n.depth ? 0.92 : 0.7);
-    } else {
-      h += `<circle class="fill" r="1"/><circle r="1" fill="url(#${gid})"/>`;
-      if (rp >= 5) {
-        h += `<g class="face"><g class="eyes"><ellipse cx="-.3" cy="-.1" rx=".095" ry=".13"/><ellipse cx=".3" cy="-.1" rx=".095" ry=".13"/></g>`;
-        h += `<g class="happy"><path d="M-.41 -.06 Q-.3 -.22 -.19 -.06"/><path d="M.19 -.06 Q.3 -.22 .41 -.06"/></g>`;
-        if (rp >= 12) h += `<ellipse class="cheek" cx="-.52" cy=".14" rx=".13" ry=".075"/><ellipse class="cheek" cx=".52" cy=".14" rx=".13" ry=".075"/><path class="mouth" d="M-.09 .13 Q0 .22 .09 .13"/>`;
-        h += `</g>`;
-        if (labels && rp >= 24) h += `<text class="name" y=".64">${esc(n.name)}</text>`;
-      }
-    }
-    if (caps && !n.mix && rp >= 16) {
-      const c = caps(n.name);
-      const marks = [c.makes ? KIND_ICON[c.makes] : "", c.sees ? "👁️" : "", c.web && p.web ? "🌐" : ""].filter(Boolean).slice(0, 2);
-      marks.forEach((m, i) => { const x = 0.74 - i * 0.44, y = -0.74; h += `<circle class="badge-bg" cx="${x}" cy="${y}" r=".2"/><text class="badge" x="${x}" y="${y}">${m}</text>`; });
-    }
-    h += `</g>`;
-    if (shared && rp >= 5) h += `<circle class="share-ring" r="1.1"/>`;
-    h += `<circle class="sel-ring" r="${n.mix ? 1.04 : 1.18}"/></g>`;
-  }
-  if (head) {
-    const p = tree.pips[root];
-    h += `<g class="pip root head" data-name="${esc(root)}" data-key="${esc(root)}" style="--c:${p.color}"><title>${esc(called(root))}</title>`;
-    h += `<circle class="hit" cy="-1.21" r=".24"/>${noto(root, 0.23, -1.21)}</g>`;
-  }
-  svg.innerHTML = h;
-  for (const img of svg.querySelectorAll("image.noto")) img.addEventListener("error", notoFailed, { once: false });
-}
-
-/** A Noto picture that didn't come: an animated one falls back to still, a still one to the system's emoji. */
-function notoFailed(e) {
-  const img = e.currentTarget;
-  const seq = img.dataset.seq;
-  if ((img.getAttribute("href") || "").endsWith(".webp")) {
-    noAnim.add(seq);
-    for (const i of $$(`image.noto[data-seq="${seq}"]`)) i.setAttribute("href", `/emoji/${seq}.png`);
-    return;
-  }
-  const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
-  t.setAttribute("class", "emo");
-  const size = Number(img.getAttribute("width")) / 2;
-  t.setAttribute("y", String(Number(img.getAttribute("y")) + size));
-  t.style.fontSize = `${size * 1.3}px`;
-  t.textContent = img.dataset.e;
-  img.replaceWith(t);
-}
-
-/** A pip's face for a header or a chat row: its bare emoji (Noto), or the little dot when it's a word pip. */
-function avatar(el, name, px = 40) {
-  if (!el) return;
-  if (isEmoji(name)) {
-    const seq = seqOf(name);
-    if (el.dataset.seq === seq && el.firstElementChild) return;
-    el.dataset.seq = seq;
-    el.innerHTML = `<img class="ava-img" src="/emoji/${seq}.png" data-seq="${seq}" data-e="${esc(name)}" alt="" width="${px}" height="${px}" draggable="false">`;
-    el.firstElementChild.addEventListener("error", avaFailed);
-  } else {
-    delete el.dataset.seq;
-    el.innerHTML = `<svg class="dot" viewBox="-1.08 -1.08 2.16 2.16" aria-hidden="true"></svg>`;
-    drawDot(el.firstElementChild, S.tree, name, { px });
-  }
-}
-function avaFailed(e) {
-  const img = e.currentTarget;
-  if (img.getAttribute("src").endsWith(".webp")) { noAnim.add(img.dataset.seq); img.src = `/emoji/${img.dataset.seq}.png`; return; }
-  const t = document.createElement("span");
-  t.className = "ava-txt";
-  t.textContent = img.dataset.e;
-  img.replaceWith(t);
-}
+// ---- drawing a pip: dot.js ------------------------------------------------------------------------------------
 
 /** Thinking, chosen, skipped, happy: what each pip is doing right now, on every picture of it. */
 function applyLive() {
@@ -311,7 +201,7 @@ function applyLive() {
     c.setAttribute("aria-pressed", String(c.dataset.name === S.sel));
   }
   for (const d of $$(".dot")) d.classList.toggle("idle", !S.busy);
-  for (const img of $$(".ava.live img.ava-img")) {
+  for (const img of $$(".ava.live .front img.emo-img")) {
     const seq = img.dataset.seq;
     const want = S.busy && !noAnim.has(seq) ? `/emoji/${seq}.webp` : `/emoji/${seq}.png`;
     if (img.getAttribute("src") !== want) img.setAttribute("src", want);
@@ -358,9 +248,9 @@ function applyAccent() {
 
 function renderDots() {
   const big = $("#dot");
-  drawDot(big, S.tree, viewRoot(), { px: big.clientWidth || 320, labels: true, badges: true, head: true });
-  avatar($("#ava"), S.tree.root, 40);
-  avatar($("#sideAva"), S.tree.root, 30);
+  drawDot(big, S.tree, viewRoot(), { px: big.clientWidth || 320, labels: true, caps: capsFor(S.tree), head: true });
+  flipCard($("#ava"), S.tree, S.tree.root, { px: 40 });
+  flipCard($("#sideAva"), S.tree, S.tree.root, { px: 32 });
   const hero = $("#hero");
   if (hero) drawDot(hero, S.tree, S.tree.root, { px: hero.clientWidth || 200, head: true });
   applyLive();
@@ -408,7 +298,7 @@ function renderNotation() {
 }
 
 function renderHeader() {
-  const label = isEmoji(S.tree.root) ? "pip" : S.tree.root;   // the emoji is already the avatar beside it
+  const label = isEmoji(S.tree.root) ? "pip" : S.tree.root;   // the emoji (or dot) is already the avatar beside it
   $("#pipName").textContent = label;
   $("#sideTitle").textContent = label;
   $("#openStudio").title = called(S.tree.root); $("#openStudio").setAttribute("aria-label", called(S.tree.root));
@@ -516,7 +406,7 @@ function renderInspector() {
       <input id="iName" value="${esc(name)}" maxlength="${LIMITS.name}" aria-label="Name: a word or an emoji" title="A word or an emoji" spellcheck="false" autocomplete="off" autocapitalize="off">
       <span class="kind">${esc(kind)} · ${esc(where)}</span>
     </div>
-    <div class="emo-row" role="group" aria-label="Be an emoji">${emojis.map((e) => `<button data-be="${e}" aria-pressed="${e === name}" title="${S.tree.pips[e] && e !== name ? `${called(e)} is taken` : `be ${called(e)}`}" ${S.tree.pips[e] && e !== name ? "disabled" : ""}>${e}</button>`).join("")}</div>
+    <div class="emo-row" role="group" aria-label="Be an emoji or a dot"><button class="be-dot" data-be-dot="1" style="--c:${p.color}" aria-pressed="${!showsEmoji(S.tree, name)}" title="Be a coloured dot" aria-label="Be a coloured dot"><i></i></button>${emojis.map((e) => `<button data-be="${e}" aria-pressed="${e === name && showsEmoji(S.tree, name)}" title="${S.tree.pips[e] && e !== name ? `${called(e)} is taken` : `be ${called(e)}`}" ${S.tree.pips[e] && e !== name ? "disabled" : ""}>${e}</button>`).join("")}</div>
     <div class="swatches" role="radiogroup" aria-label="Colour">
       ${PALETTE.map((c) => `<button class="swatch" role="radio" data-color="${c}" style="--c:${c}" aria-checked="${c === p.color}" aria-label="${c}"></button>`).join("")}
       <label class="swatch custom" title="Any colour" aria-checked="${!PALETTE.includes(p.color)}"><input type="color" id="iColor" value="${p.color}" aria-label="Any colour"></label>
@@ -644,7 +534,13 @@ function bindStudio() {
     const name = current();
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.dataset.be) { if (rename(name, b.dataset.be)) select(b.dataset.be); }
+    if (b.dataset.beDot) {
+      if (isEmoji(name)) editPip(name, (p) => (p.dot = true));
+      else toast(`${name} is already a dot. Pick an emoji to make it one.`);
+    } else if (b.dataset.be) {
+      if (b.dataset.be === name) editPip(name, (p) => (p.dot = false));
+      else if (rename(name, b.dataset.be)) { editPip(b.dataset.be, (p) => (p.dot = false)); select(b.dataset.be); }
+    }
     else if (b.id === "pickModel") openPicker({ forPip: name, current: S.tree.pips[name].model });
     else if (b.id === "useDefault") editPip(name, (p) => (p.model = ""));
     else if (b.id === "iWeb") editPip(name, (p) => (p.web = !p.web));
@@ -682,7 +578,13 @@ function bindStudio() {
     history.replaceState(null, "", location.pathname);
     renderAll();
   });
-  $("#openStudio").addEventListener("click", () => openStudio(true));
+  // The avatars are flip cards: the emoji (or dot) on the front, the dot with its pips on the back. With a mouse, hovering
+  // turns them over and the chat's one opens your pip; on touch, a tap turns them over.
+  for (const b of [$("#openStudio"), $("#sideAvaBtn")]) b.addEventListener("click", () => {
+    if (canHover && b.id === "openStudio") return openStudio(true);
+    const f = $(".flip", b);
+    if (f) f.classList.toggle("flipped");
+  });
 }
 
 let colorRaf;
@@ -741,12 +643,12 @@ function renderThreads() {
     const last = [...c.msgs].reverse().find((m) => m.role === "assistant" && m.content);
     $(".tname", li).textContent = first ? first.content.slice(0, 80) : "New chat";
     $(".tsnip", li).textContent = last ? stripThink(last.content).replace(/\s+/g, " ").slice(0, 120) : "";
-    avatar($(".ava", li), S.tree.root, 40);
+    flipCard($(".ava", li), S.tree, S.tree.root, { px: 36 });
   });
 }
 
 function sharePip() {
-  const url = `${HOME}/?p=${encodeShare(S.tree)}`;
+  const url = `${HOME}/chat?p=${encodeShare(S.tree)}`;
   const text = `${print(S.tree)}: my pip, a dot full of dots`;
   if (navigator.share) {
     navigator.share({ title: "pip", text, url }).catch((e) => { if (e && e.name !== "AbortError") copyLink(text, url); });
@@ -1557,6 +1459,8 @@ function start() {
   }
   renderAll();
   renderChat();
+  const tpl = new URLSearchParams(location.search).get("t");   // from the landing page's "try this shape"
+  if (tpl && TEMPLATES[tpl] && !shared) { useTemplate(tpl); history.replaceState(null, "", location.pathname); }
   go(S.viewingShared && narrow() ? "pip" : "chat");
 }
 start();

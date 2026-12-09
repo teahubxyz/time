@@ -20,11 +20,31 @@ test("the page comes with its revision, home and a strict CSP", async () => {
   assert.doesNotMatch(html, /__HOME__|__REV__/);
   assert.match(r.headers.get("content-security-policy"), /script-src 'self'/);
   assert.equal(r.headers.get("x-frame-options"), "DENY");
-  assert.equal((await get("/?p=abc")).status, 200, "share links land on the page");
+  assert.match(html, /<link rel="stylesheet" href="\/landing\.css">/, "/ is the landing page");
+  assert.match(html, /href="\/chat"/, "it leads into the chat");
+});
+
+test("the chat lives at /chat; old share links and template links are sent there", async () => {
+  const r = await get("/chat");
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.match(html, /<script type="module" src="\/app\.js">/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/pip\.moe\/chat">/);
+  assert.match(r.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  const old = await get("/?p=abc");
+  assert.equal(old.status, 302);
+  assert.equal(old.headers.get("location"), "https://pip.yolopreneur.lol/chat?p=abc");
+  assert.equal((await get("/?t=org")).headers.get("location"), "https://pip.yolopreneur.lol/chat?t=org");
+  assert.equal((await get("/index.html")).status, 301);
+  assert.equal((await get("/landing.html")).status, 301, "the page sources aren't served as files");
+  const m = JSON.parse(await (await get("/manifest.webmanifest")).text());
+  assert.equal(m.start_url, "/chat", "the installed app opens straight into the chat");
+  assert.equal(m.id, "/", "and stays the same app for people who installed it already");
 });
 
 test("assets, the service worker and the manifest are served", async () => {
-  for (const [path, type] of [["/app.js", "text/javascript"], ["/pip.js", "text/javascript"], ["/app.css", "text/css"],
+  for (const [path, type] of [["/app.js", "text/javascript"], ["/pip.js", "text/javascript"], ["/dot.js", "text/javascript"],
+    ["/landing.js", "text/javascript"], ["/landing.css", "text/css"], ["/app.css", "text/css"],
     ["/manifest.webmanifest", "application/manifest+json"], ["/favicon.svg", "image/svg+xml"]]) {
     const r = await get(path);
     assert.equal(r.status, 200, path);
@@ -32,7 +52,9 @@ test("assets, the service worker and the manifest are served", async () => {
   }
   const sw = await get("/sw.js");
   assert.equal(sw.headers.get("cache-control"), "no-cache");
-  assert.match(await sw.text(), /pip-abc123/);
+  const swText = await sw.text();
+  assert.match(swText, /pip-abc123/);
+  assert.match(swText, /"\/chat"/, "the service worker keeps both pages for offline");
   assert.match(serviceWorker("x"), /startsWith\("\/api\/"\)/, "the service worker leaves the API alone");
   assert.equal((await get("/og.html")).status, 404, "og.html is a source, not a page");
   assert.equal((await get("/nope")).status, 404);

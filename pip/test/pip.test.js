@@ -267,3 +267,19 @@ test("every template is a valid pip", async () => {
   }
   assert.equal(print(normalize(TEMPLATES.org.tree)), "👑(💰, 🛠️, 📣, ⚖️)");
 });
+
+test("a pip can be a coloured dot instead of its emoji, and share links keep that", async () => {
+  const { showsEmoji } = await import("../public/pip.js");
+  const t = structuredClone(STARTER);
+  t.pips["🎨"].dot = true;
+  t.pips["🦄"].dot = true;
+  const n = normalize(t);
+  assert.equal(showsEmoji(n, "🎨"), false);
+  assert.equal(showsEmoji(n, "🧭"), true);
+  const back = decodeShare(encodeShare(n));
+  assert.equal(back.pips["🦄"].dot, true);
+  assert.equal(back.pips["🧭"].dot, false);
+  const word = normalize({ root: "pip", pips: { pip: { dot: true, kids: [] } } });
+  assert.equal(word.pips.pip.dot, false, "a word pip is a dot anyway; the flag is only for emoji");
+  assert.equal(showsEmoji(word, "pip"), false);
+});

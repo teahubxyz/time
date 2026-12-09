@@ -2,10 +2,10 @@
   "name": "pip · a dot full of dots",
   "short_name": "pip",
   "id": "/",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/chat",
+  "scope": "/",
   "display": "standalone",
-  "description": "A moe mixture of experts: colour your pips, put pips inside pips, and watch the best ones answer.",
+  "description": "A mixture of experts you build out of emoji: pips inside pips, each with its own model.",
   "theme_color": "#ffffff",
   "background_color": "#ffffff",
   "icons": [
