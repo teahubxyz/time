@@ -28,7 +28,7 @@ MODULES = ["worker.js", "assets.js"]
 PARKING = ("porkbun.com", "207.207.210.")   # what Porkbun's parked page points at
 
 
-def healthy(url: str, tries: int = 18) -> bool:
+def healthy(url: str, tries: int = 30) -> bool:   # a new custom domain can take a few minutes for its certificate
     for _ in range(tries):
         try:
             req = urllib.request.Request(url + "api/health", headers={"User-Agent": "pip-deploy (+https://pip.moe)", "Cache-Control": "no-cache"})

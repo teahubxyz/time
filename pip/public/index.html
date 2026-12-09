@@ -34,6 +34,7 @@
 <div class="app" id="app" data-view="chat" data-panel="pip">
   <aside class="side" aria-label="Your pip and your chats">
     <header class="sidehead">
+      <span class="ava live sm" id="sideAva" aria-hidden="true"></span>
       <h1 class="sidetitle" id="sideTitle">pip</h1>
       <button class="pill" id="keyPill" title="Key and models"><i class="kdot"></i><span>add key</span></button>
       <button class="newbtn" id="newChat" aria-label="New chat" title="New chat">
@@ -57,8 +58,9 @@
         <svg id="dot" class="dot big" viewBox="-1.08 -1.08 2.16 2.16" tabindex="0" role="group" aria-label="Your pip. Arrow keys move between pips, Enter looks inside one."></svg>
       </div>
       <div class="chips" id="chips" role="list"></div>
+      <div class="templates" id="templates" role="group" aria-label="Start from"></div>
       <label class="notation">
-        <span class="lbl">Shape <small>pips inside pips: a(b, c(d)). Say a name twice to share it.</small></span>
+        <span class="lbl">Shape <small>pips inside pips, like 🦄(🦾, 💡(👀)). Say a pip twice to share it.</small></span>
         <input id="notation" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="done" aria-describedby="notationErr">
       </label>
       <p class="err-text" id="notationErr" hidden></p>
@@ -69,12 +71,16 @@
     <section class="panel" id="panel-chats" aria-label="Your chats" hidden>
       <ul class="threads" id="threads"></ul>
     </section>
+
+    <section class="panel" id="panel-usage" aria-label="What things cost" hidden>
+      <div class="usage-page" id="usagePage"></div>
+    </section>
   </aside>
 
   <main class="chat" aria-label="Chat">
     <header class="chathead">
       <button class="whoface" id="openStudio" aria-label="Your pip" title="Your pip">
-        <svg id="mini" class="dot mini" viewBox="-1.08 -1.08 2.16 2.16" aria-hidden="true"></svg>
+        <span class="ava live" id="ava" aria-hidden="true"></span>
       </button>
       <div class="whotx"><b id="pipName">pip</b><small id="status">a dot full of dots</small></div>
       <button class="pill update" id="updatePill" hidden title="A new version of pip is ready">new pip ✨</button>
@@ -85,7 +91,12 @@
     </header>
     <div class="log" id="scroll"><div class="msgs" id="msgs"></div></div>
     <div class="composer">
+      <div class="attached" id="attached" hidden></div>
       <div class="sayrow">
+        <button class="iconbtn attach" id="attachBtn" aria-label="Attach a picture" title="Attach a picture (or paste one)">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-8.5 8"/></svg>
+        </button>
+        <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
         <div class="sayfield"><textarea id="input" rows="1" placeholder="Talk to pip…" aria-label="Message"></textarea></div>
         <button id="send" class="sendbtn" aria-label="Send" title="Send (Enter)">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg>
@@ -101,6 +112,8 @@
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10.5" r="2.2"/><circle cx="15" cy="10.5" r="2.2"/><circle cx="12" cy="15.5" r="2.2"/></svg>Pip</button>
     <button role="tab" data-go="chats">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Chats</button>
+    <button role="tab" data-go="usage">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V11M12 19V5M19 19v-6"/></svg>Usage</button>
   </nav>
 </div>
 
@@ -115,8 +128,14 @@
     <a id="keyLink" class="small-link" target="_blank" rel="noopener">get a key</a>
     <label class="field" id="baseRow" hidden><span class="lbl">Base URL</span><input id="base" spellcheck="false" autocomplete="off" placeholder="https://example.com/v1"></label>
     <label class="field"><span class="lbl">Default model <small>each pip can pick its own</small></span><input id="model" list="models" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+    <button class="linkish small-link" id="browseModels">browse models with what they can do, tags and prices ›</button>
     <datalist id="models"></datalist>
     <p class="muted small" id="modelsNote"></p>
+    <div class="lbl">Costs</div>
+    <div class="seg" id="costsSeg" role="radiogroup" aria-label="Where costs show">
+      <button role="radio" data-costs="inline">On every reply</button>
+      <button role="radio" data-costs="overview">Only on the Usage page</button>
+    </div>
     <div class="lbl">Colour</div>
     <div class="seg" id="accentSeg" role="radiogroup" aria-label="Colour">
       <button role="radio" data-accent="bw">Black and white</button>
@@ -130,6 +149,17 @@
     <p class="muted small">Independent. Not affiliated with Venice, OpenRouter or OpenAI.</p>
   </div>
 </dialog>
+<dialog id="picker" class="sheet wide" aria-labelledby="pickerTitle">
+  <div class="sheet-body">
+    <div class="sheet-head"><h2 id="pickerTitle">Pick a model</h2><button class="iconbtn" id="closePicker" aria-label="Close">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <input class="pick-search" id="pickerSearch" placeholder="search, or type a model id and press Enter" spellcheck="false" autocomplete="off" autocapitalize="off">
+    <div class="seg" id="pickerFilters" role="group" aria-label="Filters"></div>
+    <div class="pick-list" id="pickerList" role="listbox"></div>
+    <p class="muted small" id="pickerNote"></p>
+  </div>
+</dialog>
+<dialog id="lightbox" class="lightbox" aria-label="Picture"><img id="lightboxImg" alt=""><p id="lightboxCap"></p></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

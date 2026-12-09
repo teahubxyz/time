@@ -11,27 +11,73 @@
 // c, shared by b and e). The tree is really a graph without cycles, and a shared pip thinks once per turn: both parents
 // get the same draft.
 
-export const LIMITS = { pips: 24, kids: 8, depth: 6, name: 24, persona: 600, model: 120 };
+export const LIMITS = { pips: 24, kids: 8, depth: 6, name: 24, persona: 600, model: 120, images: 4 };
 export const PALETTE = ["#b388ff", "#ff7eb6", "#5ce1e6", "#ffd166", "#c77dff", "#7bd389", "#ff9f68", "#8ecbff",
   "#f15bb5", "#00bbf9", "#fee440", "#9b5de5"];
-export const NAME = /^[\p{L}\p{N}_-]{1,24}$/u;
+// A name is a word (letters, digits, _ and -) or emoji, up to 24 characters: pip(🦾, 💡, 👀) is as good as pip(b, c, d).
+const NAMECHAR = "[\\p{L}\\p{N}_-]|\\p{Extended_Pictographic}|\\p{Emoji_Modifier}|\\p{Regional_Indicator}|[\\u200d\\ufe0f\\u20e3]";
+export const NAME = new RegExp(`^(?:${NAMECHAR})+$`, "u");
+export const isName = (n) => typeof n === "string" && n.length <= 24 && NAME.test(n);
 export const MODEL = /^[\w.:\/@+-]{1,120}$/;
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export const STARTER = {
   v: 1,
-  root: "pip",
+  root: "🦄",
   pips: {
-    pip: { color: "#b388ff", persona: "Warm, quick and a little playful. Speaks as one voice, never as a committee.", kids: ["muse", "sage"], k: 2, merge: "blend" },
-    muse: { color: "#ff7eb6", persona: "The imaginative half: reframes, images, the unexpected angle.", kids: ["dreamer", "critic"], k: 1, merge: "blend" },
-    sage: { color: "#5ce1e6", persona: "The grounded half: facts, plans, what to do next.", kids: ["critic", "scout"], k: 1, merge: "blend" },
-    dreamer: { color: "#ffd166", persona: "Brainstorms freely. Metaphors, wild ideas, playful leaps. Never says 'it depends'." },
-    critic: { color: "#c77dff", persona: "Finds the weak spot and asks the sharp question. Kind, but keeps everyone honest." },
-    scout: { color: "#7bd389", persona: "Practical and concrete: steps, numbers, tools, the first thing to try today." },
+    "🦄": { color: "#b388ff", persona: "Warm, quick and a little playful. Speaks as one voice, never as a committee.", kids: ["🎨", "🧭"], k: 2, merge: "blend" },
+    "🎨": { color: "#ff7eb6", persona: "The imaginative half: reframes, images, the unexpected angle.", kids: ["💭", "🦉"], k: 1, merge: "blend" },
+    "🧭": { color: "#5ce1e6", persona: "The grounded half: facts, plans, what to do next.", kids: ["🦉", "🔭"], k: 1, merge: "blend" },
+    "💭": { color: "#ffd166", persona: "The dreamer. Brainstorms freely: metaphors, wild ideas, playful leaps. Never says 'it depends'." },
+    "🦉": { color: "#c77dff", persona: "The critic. Finds the weak spot and asks the sharp question. Kind, but keeps everyone honest." },
+    "🔭": { color: "#7bd389", persona: "The scout. Practical and concrete: steps, numbers, tools, the first thing to try today." },
+  },
+};
+
+/** Places to start: the two halves (the starter), an org chart of specialists, and senses (eyes and a painter). */
+export const TEMPLATES = {
+  halves: { label: "🦄 two halves", tree: STARTER },
+  org: {
+    label: "👑 an org",
+    tree: {
+      v: 1, root: "👑",
+      pips: {
+        "👑": { color: "#b388ff", persona: "The CEO. Decisive and warm; turns the advice in the room into one clear call and the next step.", kids: ["💰", "🛠️", "📣", "⚖️"], k: 2, merge: "blend" },
+        "💰": { color: "#7bd389", persona: "The CFO. Numbers first: costs, runway, pricing, and what could sink the money." },
+        "🛠️": { color: "#8ecbff", persona: "The CTO. How it gets built: architecture, tradeoffs, what breaks first and how to ship it small." },
+        "📣": { color: "#ff7eb6", persona: "The CMO. Who it's for and how they hear about it: the story, the channels, the positioning." },
+        "⚖️": { color: "#ffd166", persona: "Counsel. What could go wrong legally or ethically, and the simplest way to stay clear of it." },
+      },
+    },
+  },
+  senses: {
+    label: "👀 senses",
+    tree: {
+      v: 1, root: "🦄",
+      pips: {
+        "🦄": { color: "#b388ff", persona: "Warm, quick and a little playful. Speaks as one voice.", kids: ["👀", "🎨", "💡"], k: 2, merge: "blend" },
+        "👀": { color: "#ff9f68", persona: "The eyes. Describes pictures plainly and notices the small things." },
+        "🎨": { color: "#ff7eb6", persona: "The painter. Bright, playful pictures with soft light." },
+        "💡": { color: "#ffd166", persona: "Ideas and answers in plain words." },
+      },
+    },
+    wants: { "👀": "sees", "🎨": "image" },
   },
 };
 
 const clean = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+
+/** Is this one emoji (a single grapheme)? Emoji names are drawn as themselves instead of a face. */
+export const isEmoji = (s) => cleanEmoji(s) === s && s !== "";
+export function cleanEmoji(s) {
+  const t = String(s ?? "").trim();
+  if (!t || t.length > 16 || /\s/.test(t) || /^[\p{L}\p{N}\p{P}]+$/u.test(t)) return "";
+  if (typeof Intl !== "undefined" && Intl.Segmenter) {
+    const parts = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(t)];
+    if (parts.length !== 1) return "";
+  }
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(t) ? t : "";
+}
 
 // The kids of every pip, as a list, for walking the graph.
 const kidsOf = (pips, name) => (pips[name] && pips[name].kids) || [];
@@ -41,7 +87,7 @@ const kidsOf = (pips, name) => (pips[name] && pips[name].kids) || [];
 export function normalize(input) {
   if (!input || typeof input !== "object" || !input.pips || typeof input.pips !== "object") throw new Error("That isn't a pip.");
   const root = String(input.root || "");
-  if (!NAME.test(root) || !Object.hasOwn(input.pips, root)) throw new Error("A pip needs a root that exists.");
+  if (!isName(root) || !Object.hasOwn(input.pips, root)) throw new Error("A pip needs a root that exists.");
   const pips = {};
   const order = [];
   // Walk from the root: depth-first, refusing cycles, measuring depth.
@@ -51,7 +97,7 @@ export function normalize(input) {
     const raw = input.pips[name];
     if (!raw || typeof raw !== "object") throw new Error(`"${stack.at(-1)}" has "${name}" inside, but there's no such pip.`);
     const kids = Array.isArray(raw.kids) ? raw.kids.map(String) : [];
-    for (const k of kids) if (!NAME.test(k)) throw new Error(`"${k}" isn't a name pip can use: letters, digits, _ and - only.`);
+    for (const k of kids) if (!isName(k)) throw new Error(`"${k}" isn't a name pip can use: a word (letters, digits, _ and -) or emoji.`);
     if (new Set(kids).size !== kids.length) throw new Error(`"${name}" has the same pip inside twice.`);
     if (kids.length > LIMITS.kids) throw new Error(`"${name}" has more than ${LIMITS.kids} pips inside.`);
     for (const k of kids) walk(k, [...stack, name]);
@@ -64,10 +110,11 @@ export function normalize(input) {
       kids,
       k: Math.min(LIMITS.kids, Math.max(1, k)),
       merge: raw.merge === "pick" ? "pick" : "blend",
+      web: raw.web === true,
     };
     order.push(name);
   };
-  for (const name of Object.keys(input.pips)) if (!NAME.test(name)) throw new Error(`"${clean(name, 30)}" isn't a name pip can use: letters, digits, _ and - only.`);
+  for (const name of Object.keys(input.pips)) if (!isName(name)) throw new Error(`"${clean(name, 30)}" isn't a name pip can use: a word (letters, digits, _ and -) or emoji, up to 24 characters.`);
   walk(root, []);
   if (order.length > LIMITS.pips) throw new Error(`That's more than ${LIMITS.pips} pips.`);
   // Keep the order a person reads them in: the order they first appear in the notation.
@@ -98,8 +145,16 @@ export function nextColor(tree) {
   return PALETTE.find((c) => !used.has(c)) || PALETTE[Object.keys(tree.pips).length % PALETTE.length];
 }
 
-/** A fresh name for a new pip: a, b, c ... like the notation people write by hand, then a2, b2 ... */
+/** Emoji a new pip can be, in order. */
+export const NEW_PIPS = ["🦊", "🐝", "🌸", "⚡", "🎲", "🪄", "🫧", "🐙", "🍵", "🌙", "🔥", "🧪", "🛠️", "📚", "🎭", "💡", "👀", "🦾", "🐸", "🍄", "🧊", "🎧", "🌈", "🦋"];
+
+/** How to say a pip's name in a sentence: emoji pips are "pip 🦄", word pips are themselves. */
+export const called = (n) => (isEmoji(n) ? `pip ${n}` : n);
+
+/** A fresh name for a new pip: the next emoji nobody's using, then a, b, c ... */
 export function nextName(tree) {
+  const free = NEW_PIPS.find((e) => !tree.pips[e]);
+  if (free) return free;
   for (let round = 1; round < 9; round++)
     for (const c of "abcdefghijklmnopqrstuvwxyz") {
       const n = round === 1 ? c : c + round;
@@ -116,10 +171,10 @@ export function nextName(tree) {
 export function parse(text, old = null) {
   const src = String(text || "");
   const tokens = [];
-  const re = /\s*(?:([\p{L}\p{N}_-]+)|([(),])|(\S))/uy;
+  const re = new RegExp(`\\s*(?:((?:${NAMECHAR})+)|([(),])|(\\S))`, "uy");
   let m;
   while (re.lastIndex < src.length && (m = re.exec(src))) {
-    if (m[3]) throw new Error(`pip doesn't know what "${m[3]}" means here. Names, commas and brackets only.`);
+    if (m[3]) throw new Error(`pip doesn't know what "${m[3]}" means here. Names (words or emoji), commas and brackets only.`);
     if (m[1] || m[2]) tokens.push(m[1] ? { name: m[1] } : { p: m[2] });
   }
   if (!tokens.length) throw new Error("Write a pip, like pip(b, c).");
@@ -215,6 +270,7 @@ export function encodeShare(tree) {
   const pips = {};
   for (const [n, p] of Object.entries(t.pips)) {
     const o = { c: p.color };
+    if (p.web) o.w = 1;
     if (p.persona) o.p = p.persona;
     if (p.model) o.m = p.model;
     if (p.kids.length) { o.i = p.kids; if (p.k !== 2) o.k = p.k; if (p.merge !== "blend") o.g = p.merge; }
@@ -236,7 +292,7 @@ export function decodeShare(text) {
     for (const [n, p] of Object.entries(o.p)) {
       if (!p || typeof p !== "object") return null;
       pips[n] = { color: p.c, persona: typeof p.p === "string" ? p.p : "", model: typeof p.m === "string" ? p.m : "",
-        kids: Array.isArray(p.i) ? p.i : [], k: p.k, merge: p.g };
+        kids: Array.isArray(p.i) ? p.i : [], k: p.k, merge: p.g, web: p.w === 1 };
     }
     return normalize({ v: 1, root: o.r, pips });
   } catch {
@@ -249,6 +305,12 @@ export function decodeShare(text) {
 export const HISTORY = 12;     // messages a pip sees
 export const MAX_CALLS = 60;   // model calls one turn may make
 
+/** What a pip can do, decided by its model (the page knows the models): sees images, makes something (image, video, music)
+ *  instead of talking, searches the web. Unknown models are plain text voices. */
+const PLAIN = { sees: false, makes: null, web: false };
+const sense = (caps, name) => ({ ...PLAIN, ...((caps && caps(name)) || {}) });
+const ability = (c) => [c.makes ? `makes ${c.makes}s` : "", c.sees ? "sees images" : "", c.web ? "searches the web" : ""].filter(Boolean).join(", ");
+
 export function voicePrompt(tree, name) {
   const p = tree.pips[name];
   const alone = name === tree.root;
@@ -259,14 +321,14 @@ export function voicePrompt(tree, name) {
   ].filter(Boolean).join("\n");
 }
 
-export function gatePrompt(tree, name) {
+export function gatePrompt(tree, name, caps) {
   const p = tree.pips[name];
-  const lines = p.kids.map((k) => `- ${k}: ${tree.pips[k].persona || "(no description)"}`);
+  const lines = p.kids.map((k) => { const a = ability(sense(caps, k)); return `- ${k}${a ? ` (${a})` : ""}: ${tree.pips[k].persona || "(no description)"}`; });
   const eg = Object.fromEntries(p.kids.map((k, i) => [k, i === 0 ? 0.8 : +(0.6 / p.kids.length).toFixed(2)]));
   return [
     `You route messages inside a pip called ${name}${p.persona ? ` (${p.persona})` : ""}. It holds these pips:`,
     ...lines,
-    "Read the conversation and score how well each pip suits the next reply, from 0 to 1.",
+    "Read the conversation and score how well each pip suits the next reply, from 0 to 1. A pip that makes images only helps when a picture is wanted.",
     `Answer with one JSON object and nothing else, like ${JSON.stringify(eg)}`,
   ].join("\n");
 }
@@ -277,7 +339,7 @@ export function blendPrompt(tree, name, drafts) {
   const body = drafts.map((d) => `[${d.name} · ${Math.round(d.w * 100)}%]\n${d.text.trim()}`).join("\n\n");
   return [
     `You are ${name}.${p.persona ? " " + p.persona : ""}`,
-    "You are a pip made of smaller pips. For the latest message they each wrote a draft; the percentage is how much the router trusted each one here.",
+    "You are a pip made of smaller pips. For the latest message they each wrote a draft; the percentage is how much the router trusted each one here. A draft in square brackets saying a pip made an image means that image is shown with your reply.",
     "",
     body,
     "",
@@ -287,8 +349,21 @@ export function blendPrompt(tree, name, drafts) {
   ].join("\n");
 }
 
+export function lookPrompt(tree, name) {
+  const p = tree.pips[name];
+  return [`You are ${name}, the eyes of a pip called ${tree.root}.${p.persona ? " " + p.persona : ""}`,
+    "Describe the attached image(s) for pips that can't see them: what is there, any text in it, and whatever bears on the user's message. Plain and specific, under 150 words."].join("\n");
+}
+
+export function paintPrompt(tree, name) {
+  const p = tree.pips[name];
+  return [`You write prompts for ${name}, an image-making pip inside ${tree.root}.${p.persona ? ` Its style: ${p.persona}` : ""}`,
+    "Write one image prompt (under 60 words) that answers the latest message. Only the prompt, no quotes or preamble."].join("\n");
+}
+
 /** Gate scores from a model's answer: JSON (maybe wrapped in prose or a code fence), names matched case-insensitively,
- *  never negative, normalised to sum 1 (so 0..1, 0..10 and percentages all work). Anything unreadable gives every pip the same weight. */
+ *  never negative, normalised to sum 1 (so 0..1, 0..10 and percentages all work). Anything unreadable gives every pip the
+ *  same weight. */
 export function readWeights(text, kids) {
   const even = Object.fromEntries(kids.map((k) => [k, 1 / kids.length]));
   const m = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").match(/\{[\s\S]*\}/);
@@ -313,59 +388,112 @@ export function choose(weights, kids, k) {
 
 export const stripThink = (s) => String(s || "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
 
+/** The latest message as text for pips that can't see: what the eyes saw goes in after the words. */
+export function withSight(content, seen, count) {
+  if (!count) return content;
+  if (!seen.length) return `${content}\n\n[The user attached ${count === 1 ? "an image" : count + " images"}, but no pip here can see images.]`;
+  return `${content}\n\n${seen.map((s) => `[What the image shows, as ${s.name} saw it: ${s.text.trim()}]`).join("\n")}`;
+}
+
 /**
  * One turn of a pip.
  *   tree     a normalized tree
- *   history  [{role: "user"|"assistant", content}] ending with the user's message
- *   call     async ({kind: "voice"|"gate"|"blend", name, model, system, messages, onToken}) -> {text, usage?}
- *   onEvent  ({type: "start"|"gate"|"token"|"done"|"reuse"|"error", name, ...})
- * Returns {text, trace: {order, items: {name: {kind, text, weights, chosen, ms, error}}}, usage: {calls, prompt, completion, cost}}.
+ *   history  [{role, content, images?}] ending with the user's message; `images` (data URLs) only on that last one
+ *   call     async ({kind: "voice"|"gate"|"blend"|"look"|"prompt", name, model, system, messages, web, onToken}) -> {text, usage?}
+ *            messages may carry `images` for pips that see; model "" means the default text model
+ *   paint    async ({name, model, prompt}) -> {src, usage?}  for pips that make images
+ *   caps     (name) -> {sees, makes, web}  what each pip's model can do
+ *   onEvent  ({type: "start"|"look"|"gate"|"token"|"done"|"reuse"|"error"|"image", name, ...})
+ * Returns {text, images: [{name, src, prompt}], seen: [{name, text}], trace, usage: {calls, prompt, completion, cost, byCall}}.
  */
-export async function think(tree, history, { call, onEvent = () => {}, signal } = {}) {
+export async function think(tree, history, { call, paint, caps, onEvent = () => {}, signal } = {}) {
   const msgs = history.slice(-HISTORY).map((m) => ({ role: m.role, content: String(m.content) }));
-  const usage = { calls: 0, prompt: 0, completion: 0, cost: 0 };
+  const last = history.at(-1) || {};
+  const attached = Array.isArray(last.images) ? last.images.slice(0, LIMITS.images) : [];
+  const usage = { calls: 0, prompt: 0, completion: 0, cost: 0, byCall: [] };
   const items = {};
   const order = [];
   const memo = new Map();
+  const images = [];
 
+  const tally = (name, model, kind, u = {}) => {
+    const c = Number(u.cost) || 0;
+    usage.prompt += u.prompt_tokens || 0;
+    usage.completion += u.completion_tokens || 0;
+    usage.cost += c;
+    usage.byCall.push([name, model || "", kind, u.prompt_tokens || 0, u.completion_tokens || 0, c, u.estimated ? 1 : 0]);
+    if (u.estimated) usage.estimated = true;
+  };
   const ask = async (opts) => {
     if (signal && signal.aborted) throw new DOMException("stopped", "AbortError");
     if (++usage.calls > MAX_CALLS) throw new Error(`That pip needs more than ${MAX_CALLS} calls for one message. Make it smaller.`);
-    const r = await call({ ...opts, model: tree.pips[opts.name].model || "", signal });
-    const u = (r && r.usage) || {};
-    usage.prompt += u.prompt_tokens || 0;
-    usage.completion += u.completion_tokens || 0;
-    usage.cost += Number(u.cost) || 0;
+    const model = opts.model !== undefined ? opts.model : tree.pips[opts.name].model || "";
+    const r = await call({ ...opts, model, web: opts.web || false, signal });
+    tally(opts.name, (r && r.model) || model, opts.kind, (r && r.usage) || {});
     return stripThink(r && r.text);
   };
+
+  // The eyes look first: every pip that sees describes what was attached, once, for everyone who can't.
+  const seen = [];
+  if (attached.length) {
+    const eyes = dfsOrder(tree).filter((n) => { const c = sense(caps, n); return c.sees && !c.makes; });
+    const withImages = [...msgs.slice(0, -1), { ...msgs.at(-1), images: attached }];
+    await Promise.all(eyes.map(async (name) => {
+      onEvent({ type: "look", name, state: "start" });
+      try {
+        const text = await ask({ kind: "look", name, system: lookPrompt(tree, name), messages: withImages.slice(-1) });
+        if (text) seen.push({ name, text });
+        onEvent({ type: "look", name, state: "done", text });
+      } catch (e) {
+        if (e && e.name === "AbortError") throw e;
+        onEvent({ type: "look", name, state: "error", error: String((e && e.message) || e).slice(0, 300) });
+      }
+    }));
+    seen.sort((a, b) => eyes.indexOf(a.name) - eyes.indexOf(b.name));
+  }
+  const textMsgs = attached.length ? [...msgs.slice(0, -1), { ...msgs.at(-1), content: withSight(msgs.at(-1).content, seen, attached.length) }] : msgs;
+  const sightMsgs = attached.length ? [...msgs.slice(0, -1), { ...msgs.at(-1), images: attached }] : msgs;
+  const messagesFor = (name) => (sense(caps, name).sees ? sightMsgs : textMsgs);
 
   const run = (name) => {
     if (memo.has(name)) { onEvent({ type: "reuse", name }); return memo.get(name); }
     const p = (async () => {
       const pip = tree.pips[name];
+      const c = sense(caps, name);
       const t0 = Date.now();
-      const item = (items[name] = { kind: pip.kids.length ? "mix" : "voice", text: "" });
+      const item = (items[name] = { kind: pip.kids.length ? "mix" : c.makes ? "maker" : "voice", text: "" });
       order.push(name);
       onEvent({ type: "start", name, kind: item.kind });
       const onToken = (delta) => { item.text += delta; onEvent({ type: "token", name, delta }); };
       try {
-        if (!pip.kids.length) {
+        if (!pip.kids.length && c.makes) {
+          if (c.makes !== "image" || !paint) throw new Error(`${name} uses a ${c.makes} model; pip can only make images so far.`);
+          const prompt = (await ask({ kind: "prompt", name, model: "", system: paintPrompt(tree, name), messages: textMsgs })).replace(/^["']|["']$/g, "").slice(0, 1500);
+          if (signal && signal.aborted) throw new DOMException("stopped", "AbortError");
+          if (++usage.calls > MAX_CALLS) throw new Error(`That pip needs more than ${MAX_CALLS} calls for one message. Make it smaller.`);
+          const r = await paint({ name, model: pip.model, prompt, signal });
+          tally(name, pip.model, "image", (r && r.usage) || {});
+          images.push({ name, src: r.src, prompt });
+          Object.assign(item, { prompt, image: r.src });
+          onEvent({ type: "image", name, src: r.src, prompt });
+          item.text = `[${name} made an image: ${prompt}]`;
+        } else if (!pip.kids.length) {
           item.text = "";
-          item.text = await ask({ kind: "voice", name, system: voicePrompt(tree, name), messages: msgs, onToken });
+          item.text = await ask({ kind: "voice", name, system: voicePrompt(tree, name), messages: messagesFor(name), web: !!(pip.web && c.web), onToken });
         } else {
           // Every pip speaks when k covers them all: no router call, equal weights. Otherwise the router scores them.
           const routed = pip.k < pip.kids.length;
           const weights = routed
-            ? readWeights(await ask({ kind: "gate", name, system: gatePrompt(tree, name), messages: msgs.slice(-6) }), pip.kids)
+            ? readWeights(await ask({ kind: "gate", name, system: gatePrompt(tree, name, caps), messages: textMsgs.slice(-6) }), pip.kids)
             : Object.fromEntries(pip.kids.map((k) => [k, 1 / pip.kids.length]));
           const chosen = choose(weights, pip.kids, pip.k);
           Object.assign(item, { weights, chosen, routed });
           onEvent({ type: "gate", name, weights, chosen, routed, skipped: pip.kids.filter((k) => !chosen.includes(k)) });
           const settled = await Promise.allSettled(chosen.map(run));
           const drafts = [];
-          settled.forEach((s, i) => { if (s.status === "fulfilled" && s.value) drafts.push({ name: chosen[i], text: s.value, w: weights[chosen[i]] }); });
+          settled.forEach((r, i) => { if (r.status === "fulfilled" && r.value) drafts.push({ name: chosen[i], text: r.value, w: weights[chosen[i]] }); });
           if (!drafts.length) {
-            const first = settled.find((s) => s.status === "rejected");
+            const first = settled.find((r) => r.status === "rejected");
             throw first ? first.reason : new Error(`Nothing came back from inside ${name}.`);
           }
           const sum = drafts.reduce((a, d) => a + d.w, 0) || 1;
@@ -376,7 +504,7 @@ export async function think(tree, history, { call, onEvent = () => {}, signal } 
             item.picked = best.name;
           } else {
             item.text = "";
-            item.text = await ask({ kind: "blend", name, system: blendPrompt(tree, name, drafts), messages: msgs, onToken });
+            item.text = await ask({ kind: "blend", name, system: blendPrompt(tree, name, drafts), messages: messagesFor(name), web: !!(pip.web && c.web), onToken });
           }
         }
         item.ms = Date.now() - t0;
@@ -393,8 +521,10 @@ export async function think(tree, history, { call, onEvent = () => {}, signal } 
     return p;
   };
 
-  const text = await run(tree.root);
-  return { text, trace: { order, items }, usage };
+  let text = await run(tree.root);
+  // A pip that only makes an image answers with the image and its prompt, not with the bracketed note.
+  if (images.length && /^\[[^\]]+ made an image: [\s\S]*\]$/.test(text.trim())) text = images.map((i) => i.prompt).join("\n\n");
+  return { text, images, seen, trace: { order, items }, usage };
 }
 
 // ---- demo mode ------------------------------------------------------------------------------------------------------
@@ -408,12 +538,14 @@ export function seeded(s) {
 
 /** Words a pip says when there's no key: enough to watch the mixture work, clearly not a real answer. */
 export function demoReply({ kind, name, system, messages }, tree) {
-  const last = String((messages.at(-1) || {}).content || "").slice(0, 60);
+  const last = [...String((messages.at(-1) || {}).content || "").split("\n")[0]].slice(0, 60).join("");
   if (kind === "gate") {
     const kids = tree.pips[name].kids;
     return JSON.stringify(Object.fromEntries(kids.map((k) => [k, +seeded(k + last).toFixed(2)])));
   }
   const persona = (tree.pips[name].persona || "").split(/[.:;!?]/)[0].toLowerCase();
+  if (kind === "look") return `(demo) ${name} sees a picture here. With a key, a real description goes to every pip that can't see.`;
+  if (kind === "prompt") return `a cheerful little ${name} painting “${last}” in soft pastel dots`;
   if (kind === "blend") {
     const kids = (system.match(/^\[([^\]·]+) ·/gm) || []).map((s) => s.slice(1, -2).trim());
     return `(demo) ${name} here, blending ${kids.join(" + ")}. With a key, this is where the real answer to “${last}” goes.`;

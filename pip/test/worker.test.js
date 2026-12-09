@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { build } from "../build.mjs";
-import worker, { okBase, cleanChat, serviceWorker } from "../src/worker.js";
+import worker, { okBase, cleanChat, cleanImage, serviceWorker, emojiSources } from "../src/worker.js";
 
 const env = { REV: "abc123", HOME: "https://pip.moe" };
 const get = (path, init = {}) => worker.fetch(new Request("https://pip.yolopreneur.lol" + path, init), env);
@@ -73,4 +73,38 @@ test("cleanChat passes only what a chat completion needs", () => {
   assert.equal(cleanChat({ model: "m", messages: [{ role: "tool", content: "x" }] }), null);
   assert.equal(cleanChat({ model: "m", messages: [] }), null);
   assert.equal(cleanChat({ model: "m", messages: [{ role: "user", content: "x" }], max_tokens: 99999 }).max_tokens, undefined);
+});
+
+test("cleanChat lets pictures in for eyes, and Venice's web and thinking switches", () => {
+  const img = "data:image/png;base64,iVBORw0KGgo=";
+  const out = cleanChat({ model: "m", messages: [{ role: "user", content: [{ type: "text", text: "what is it" }, { type: "image_url", image_url: { url: img, detail: "x" } }] }],
+    venice_parameters: { enable_web_search: "auto", enable_web_citations: true, strip_thinking_response: true, character_slug: "nope" }, reasoning_effort: "low" });
+  assert.deepEqual(out.messages[0].content[1], { type: "image_url", image_url: { url: img } });
+  assert.deepEqual(out.venice_parameters, { enable_web_citations: true, strip_thinking_response: true, enable_web_search: "auto" });
+  assert.equal(out.reasoning_effort, "low");
+  assert.equal(cleanChat({ model: "m", messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "javascript:alert(1)" } }] }] }), null);
+  assert.equal(cleanChat({ model: "m", messages: [{ role: "assistant", content: [{ type: "text", text: "x" }] }] }), null, "only the user sends parts");
+  const five = Array.from({ length: 5 }, () => ({ type: "image_url", image_url: { url: img } }));
+  assert.equal(cleanChat({ model: "m", messages: [{ role: "user", content: five }] }), null, "four pictures at most");
+});
+
+test("cleanImage passes a model, a prompt and sizes only", () => {
+  assert.deepEqual(cleanImage({ model: "flux-dev", prompt: " a fox ", width: 1024, height: 1024, format: "webp", steps: 99, hide_watermark: true }),
+    { model: "flux-dev", prompt: "a fox", width: 1024, height: 1024, format: "webp" });
+  assert.equal(cleanImage({ model: "flux dev", prompt: "x" }), null);
+  assert.equal(cleanImage({ model: "m", prompt: "" }), null);
+  assert.equal(cleanImage({ model: "m", prompt: "x", width: 99999 }).width, undefined);
+});
+
+test("the image endpoint needs a key like the rest", async () => {
+  assert.equal((await get("/api/image", { method: "POST", body: "{}" })).status, 401);
+  assert.equal((await get("/api/image", { method: "POST", headers: { "x-llm-key": "sk-test-12345678" }, body: '{"model":"m"}' })).status, 400);
+});
+
+test("Noto emoji come from two known places and nowhere else", async () => {
+  assert.deepEqual(emojiSources("1f984", "webp"), ["https://fonts.gstatic.com/s/e/notoemoji/latest/1f984/512.webp"]);
+  assert.match(emojiSources("1f469_200d_1f4bb", "png")[0], /noto-emoji@main\/png\/512\/emoji_u1f469_200d_1f4bb\.png$/);
+  assert.equal(emojiSources("../etc", "png"), null);
+  assert.equal(emojiSources("1F984", "png"), null, "lower case only");
+  assert.equal((await get("/emoji/../../x.png")).status, 404);
 });

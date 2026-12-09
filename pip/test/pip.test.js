@@ -2,13 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   STARTER, normalize, parse, print, layout, ring, encodeShare, decodeShare, readWeights, choose, think, parentsOf,
-  dfsOrder, nextName, demoReply, LIMITS,
+  dfsOrder, nextName, demoReply, LIMITS, isEmoji, called, withSight,
 } from "../public/pip.js";
 
 test("the starter is a valid pip with one shared pip", () => {
   const t = normalize(STARTER);
-  assert.equal(print(t), "pip(muse(dreamer, critic), sage(critic, scout))");
-  assert.deepEqual(parentsOf(t).critic.sort(), ["muse", "sage"]);
+  assert.equal(print(t), "🦄(🎨(💭, 🦉), 🧭(🦉, 🔭))");
+  assert.deepEqual(parentsOf(t)["🦉"].sort(), ["🎨", "🧭"]);
 });
 
 test("the notation from the idea round-trips, sharing c", () => {
@@ -30,11 +30,11 @@ test("a shared pip with insides is written out once", () => {
 
 test("settings carry over by name when the notation changes", () => {
   const old = normalize(STARTER);
-  const t = parse("pip(sage(scout, critic), dreamer)", old);
-  assert.equal(t.pips.critic.persona, old.pips.critic.persona);
-  assert.equal(t.pips.critic.color, old.pips.critic.color);
-  assert.deepEqual(t.pips.sage.kids, ["scout", "critic"]);
-  assert.equal(t.pips.muse, undefined, "pips the line drops are gone");
+  const t = parse("🦄(🧭(🔭, 🦉), 💭)", old);
+  assert.equal(t.pips["🦉"].persona, old.pips["🦉"].persona);
+  assert.equal(t.pips["🦉"].color, old.pips["🦉"].color);
+  assert.deepEqual(t.pips["🧭"].kids, ["🔭", "🦉"]);
+  assert.equal(t.pips["🎨"], undefined, "pips the line drops are gone");
 });
 
 test("bad notation says what's wrong", () => {
@@ -47,6 +47,7 @@ test("bad notation says what's wrong", () => {
   assert.throws(() => parse("a(b(c), d(b(e)))"), /two different insides/);
   assert.throws(() => parse("a(b, b)"), /same pip inside twice/);
   assert.throws(() => parse("a(b;c)"), /doesn't know/);
+  assert.throws(() => parse("a(b c)"), /Expected "," or "\)"/);
   assert.throws(() => parse("a(b(c(d(e(f(g(h)))))))"), /deep/);
   assert.throws(() => parse(`a(${"bcdefghij".split("").join(",")})`), /more than 8 pips inside/);
 });
@@ -68,7 +69,7 @@ test("layout puts every place a pip appears inside its parent", () => {
   const t = normalize(STARTER);
   const nodes = layout(t);
   assert.equal(nodes.length, 7, "critic appears twice");
-  assert.equal(nodes.filter((n) => n.name === "critic").length, 2);
+  assert.equal(nodes.filter((n) => n.name === "🦉").length, 2);
   for (const n of nodes) {
     if (!n.parent) continue;
     const p = nodes.find((q) => n.key.startsWith(q.key + "/") && q.depth === n.depth - 1);
@@ -80,7 +81,17 @@ test("layout puts every place a pip appears inside its parent", () => {
       assert.ok(Math.hypot(c[i].x - c[j].x, c[i].y - c[j].y) >= c[i].r + c[j].r - 1e-9, "siblings don't overlap");
   }
   assert.ok(ring(2)[0].x < ring(2)[1].x, "two read left to right");
-  assert.equal(layout(t, "sage").length, 3, "diving into a pip lays out just that pip");
+  assert.equal(layout(t, "🧭").length, 3, "diving into a pip lays out just that pip");
+});
+
+test("pips can be emoji, the way people write them", () => {
+  const t = parse("🦄(🦾, 💡, 👀)");
+  assert.deepEqual(Object.keys(t.pips), ["🦄", "🦾", "💡", "👀"]);
+  assert.equal(print(parse("🫧(👩‍💻(🇯🇵, 🛠️), 🧑🏽‍🚀(🛠️))")), "🫧(👩‍💻(🇯🇵, 🛠️), 🧑🏽‍🚀(🛠️))", "ZWJ, flags, skin tones and variation selectors");
+  assert.equal(print(parse("pip(🦾, b)")), "pip(🦾, b)", "words and emoji mix");
+  assert.ok(isEmoji("🦄") && isEmoji("👩‍💻") && !isEmoji("pip") && !isEmoji("🦄🦄"));
+  assert.equal(called("🦄"), "pip 🦄");
+  assert.equal(called("critic"), "critic");
 });
 
 test("share links round-trip and refuse junk", () => {
@@ -163,10 +174,96 @@ test("one turn can be stopped", async () => {
 
 test("demo mode answers without a key", async () => {
   const t = normalize(STARTER);
-  t.pips.pip.k = 1;
+  t.pips["🦄"].k = 1;
   const call = async (o) => ({ text: demoReply(o, t) });
   const out = await think(t, [{ role: "user", content: "rust or zig?" }], { call });
   assert.match(out.text, /\(demo\)/);
-  assert.equal(dfsOrder(t)[0], "pip");
-  assert.equal(nextName(t), "a");
+  assert.equal(dfsOrder(t)[0], "🦄");
+  assert.equal(nextName(t), "🦊");
+});
+
+test("senses: eyes look once and everyone who can't see gets their words", async () => {
+  const t = parse("🦄(👀, 🦾, 💡)");
+  const caps = (n) => (n === "👀" ? { sees: true } : {});
+  const seenBy = {};
+  const call = async ({ kind, name, messages }) => {
+    const last = messages.at(-1);
+    seenBy[`${kind}:${name}`] = { images: (last.images || []).length, text: last.content };
+    if (kind === "look") return { text: "a red bicycle", usage: { prompt_tokens: 100, completion_tokens: 5, cost: 0.002 } };
+    return { text: `${kind}-${name}`, usage: { prompt_tokens: 1, completion_tokens: 1 } };
+  };
+  const events = [];
+  const out = await think(t, [{ role: "user", content: "what is this?", images: ["data:image/png;base64,AAAA"] }], { call, caps, onEvent: (e) => events.push(e.type + ":" + e.name) });
+  assert.equal(seenBy["look:👀"].images, 1, "the eye gets the picture to look at");
+  assert.equal(seenBy["voice:👀"].images, 1, "and again when it speaks");
+  assert.equal(seenBy["voice:🦾"].images, 0, "🦾 can't see");
+  assert.match(seenBy["voice:🦾"].text, /What the image shows, as 👀 saw it: a red bicycle/);
+  assert.match(seenBy["blend:🦄"].text, /red bicycle/, "the root model can't see either, so it reads the description");
+  assert.deepEqual(out.seen, [{ name: "👀", text: "a red bicycle" }]);
+  assert.ok(events.includes("look:👀"));
+  assert.equal(out.usage.byCall[0][2], "look");
+  assert.ok(Math.abs(out.usage.cost - 0.002) < 1e-9);
+});
+
+test("senses: no eyes means the pips are told a picture came", () => {
+  assert.match(withSight("hi", [], 2), /attached 2 images, but no pip here can see/);
+  assert.equal(withSight("hi", [], 0), "hi");
+});
+
+test("senses: a pip with an image model makes a picture, and the blend talks around it", async () => {
+  const t = parse("🦄(🎨, 💡)");
+  const caps = (n) => (n === "🎨" ? { makes: "image" } : {});
+  const log = [];
+  const call = async ({ kind, name, model, system }) => {
+    log.push(`${kind}:${name}:${model || "default"}`);
+    if (kind === "prompt") return { text: '"a fox in a teacup"' };
+    if (kind === "blend") return { text: system.includes("[🎨 made an image: a fox in a teacup]") ? "here's your fox" : "??" };
+    return { text: "idea" };
+  };
+  const paint = async ({ name, prompt }) => ({ src: "data:image/webp;base64,BBBB", usage: { cost: 0.01 } });
+  t.pips["🎨"].model = "flux-dev";
+  const out = await think(normalize(t), [{ role: "user", content: "draw me a fox" }], { call, paint, caps });
+  assert.equal(out.text, "here's your fox");
+  assert.deepEqual(out.images, [{ name: "🎨", src: "data:image/webp;base64,BBBB", prompt: "a fox in a teacup" }]);
+  assert.ok(log.includes("prompt:🎨:default"), "the prompt is written by the default text model, not the image model");
+  assert.ok(out.usage.byCall.some((c) => c[2] === "image" && c[1] === "flux-dev" && c[5] === 0.01));
+});
+
+test("senses: a lone image pip answers with its picture", async () => {
+  const t = parse("🎨");
+  const out = await think(t, [{ role: "user", content: "a moon" }], {
+    call: async () => ({ text: "a big soft moon" }), paint: async () => ({ src: "data:x" }), caps: () => ({ makes: "image" }) });
+  assert.equal(out.text, "a big soft moon");
+  assert.equal(out.images.length, 1);
+});
+
+test("senses: video and music pips say they can't run yet", async () => {
+  const t = parse("🦄(🎬, 💡)");
+  const caps = (n) => (n === "🎬" ? { makes: "video" } : {});
+  const out = await think(t, [{ role: "user", content: "x" }], { call: async ({ kind }) => ({ text: kind }), caps, paint: async () => ({}) });
+  assert.match(out.trace.items["🎬"].error, /video model; pip can only make images so far/);
+  assert.equal(out.text, "voice", "the other pip still answers");
+});
+
+test("web search is passed only to pips that have it switched on and a model that can", async () => {
+  const t = parse("🦄(🌐, 💡)");
+  t.pips["🌐"].web = true; t.pips["💡"].web = true;
+  const webs = {};
+  await think(normalize(t), [{ role: "user", content: "news?" }], {
+    call: async ({ kind, name, web }) => { webs[`${kind}:${name}`] = web; return { text: "ok" }; },
+    caps: (n) => (n === "🌐" ? { web: true } : {}) });
+  assert.equal(webs["voice:🌐"], true);
+  assert.equal(webs["voice:💡"], false, "💡's model can't search");
+  const back = decodeShare(encodeShare(normalize(t)));
+  assert.equal(back.pips["🌐"].web, true, "share links keep the switch");
+});
+
+test("every template is a valid pip", async () => {
+  const { TEMPLATES } = await import("../public/pip.js");
+  for (const [id, t] of Object.entries(TEMPLATES)) {
+    const n = normalize(t.tree);
+    assert.ok(Object.keys(n.pips).length >= 3, id);
+    for (const name of Object.keys(t.wants || {})) assert.ok(n.pips[name], `${id} wants ${name}`);
+  }
+  assert.equal(print(normalize(TEMPLATES.org.tree)), "👑(💰, 🛠️, 📣, ⚖️)");
 });

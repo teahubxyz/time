@@ -14,10 +14,27 @@ tests, `npm run build` embeds `public/` in `src/assets.js` (the tests fail when 
 - A **mix** is a pip with pips inside. For each message a router (one small model call) scores the pips inside, the best
   **k** speak, and the mix either **blends** their drafts in its own voice or **passes the best one up** untouched. When k
   covers every pip inside, there is no router call and they all speak.
-- Mixes nest: `pip(muse(dreamer, critic), sage(critic, scout))`. Names are ids, so a name written twice is **one pip shared
-  by two parents** (critic above). It's a graph without cycles, not a tree, and a shared pip thinks once per turn; both
-  parents get its draft.
+- Mixes nest: `🦄(🎨(💭, 🦉), 🧭(🦉, 🔭))`. A pip's name is an emoji or a word, and names are ids, so a name written twice is
+  **one pip shared by two parents** (🦉 above). It's a graph without cycles, not a tree, and a shared pip thinks once per
+  turn; both parents get its draft. The root is your pip ("pip 🦄"); templates start you off with two halves, an org
+  (👑 CEO with 💰 CFO, 🛠️ CTO, 📣 CMO and ⚖️ counsel), or senses.
 - Each pip has its own colour, persona and (optionally) its own model, so one pip can mix models from one provider.
+
+## Senses: multimodal pips
+
+A pip's model decides what it can do, read from the provider's model list (Venice's `GET /models?type=all` says the most:
+`type`, `model_spec.capabilities`, `privacy`, `uncensored`, `pricing`):
+
+- **Sees** (a vision model, 👁️): when a message carries pictures, every pip that sees looks first and writes what it sees; that
+  description goes, in place of the picture, to every pip that can't. A favourite text-only model answers about the picture
+  without ever seeing it. Earlier pictures travel as what was seen.
+- **Makes pictures** (an image model, 🎨): when the router picks it, the default text model writes a prompt, Venice's
+  `/image/generate` (or `/images/generations` elsewhere) makes the picture, and it comes back under the reply while the
+  braid writes the words around it. Video and music models show up in the picker but sit out for now.
+- **Searches the web** (🌐): a switch on any pip whose model supports it (Venice `enable_web_search: "auto"`).
+- The model picker shows each model's type, senses, reasoning, tools, tags (**uncensored**, **abliterated**, **heretic**),
+  **privacy** (🔒 private: Venice runs it and keeps nothing; 🎭 anonymized: passed on to its maker without who you are),
+  price and context.
 
 The shape line in the studio is that notation: edit it and the dot rebuilds, keeping each pip's settings by name. The engine
 is `public/pip.js` (pure, tested in `test/pip.test.js`): `normalize`, `parse`/`print`, `layout`, `encodeShare`/`decodeShare`,
@@ -41,7 +58,19 @@ can let the root pip's colour lead the buttons and your bubbles instead.
 
 While pip thinks, the pips on every picture of it act it out: thinking pips bob and look around, chosen ones swell by their
 weight, skipped ones grey out, finished ones smile. Each reply shows which pips spoke (with the router's weights) and opens
-to every draft; its stamp carries calls, tokens, cost (when the provider reports it, e.g. OpenRouter) and time.
+to every draft, each with what it cost.
+
+Inside the dot, emoji pips are bare [Noto emoji](https://github.com/googlefonts/noto-emoji) (Apache 2.0), still at rest and
+[animated](https://googlefonts.github.io/noto-emoji-animation/) (CC BY 4.0) while they work; the Worker serves them from
+`/emoji/<code points>.png|webp` so the page stays same-origin and works offline once seen. Mixes inside are a dotted line
+wearing their emoji on the rim; the root is the dot.
+
+## What things cost
+
+Every call is counted (pip, model, kind, tokens, cost): the provider's own cost when it sends one (OpenRouter), otherwise the
+model's listed price (Venice's `pricing`), marked ≈. Replies carry their cost, the header the chat's, the key pill today's,
+and the **Usage** tab all of it: this chat, today, overall, and by model, by pip and by chat. Settings can hide costs
+everywhere except the Usage page.
 
 Keyboard: arrows move between pips on the dot, Enter looks inside a mix, Backspace or Esc comes back out, `/` jumps to the
 message box.
