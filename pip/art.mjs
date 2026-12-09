@@ -1,21 +1,21 @@
 // Draw pip's mark (one pip) for the icons, and the link-preview card: `node art.mjs`, then render the PNGs on hb-5
 // with the factory's render.mjs (node .agents/skills/standard-issue/render.mjs pip/public).
-//   public/icon.svg           the mark, one lavender pip, on transparent (icon-192, icon-512)
+//   public/icon.svg           the mark, one black pip, on transparent (icon-192, icon-512)
 //   public/icon-maskable.svg  the same on a white ground, inside the middle 80% (maskable, apple-touch-icon)
 //   public/favicon.svg        the same for the tab
 //   public/og.html            the 1200x630 card (og.png): the starter drawn as its glyph, and its shape written in dots
 import { writeFileSync } from "node:fs";
 import { HALVES as STARTER, normalize, glyph } from "./public/pip.js";
 
-// The mark is one pip: a lavender dot with a soft shine. Same on the tab, the home screen and the page.
-const LAV = "#b388ff";
+// The mark is one pip: a black dot with a soft shine (near-white on a dark tab). Same on the tab, the home screen and the page.
+const LAV = "#121216";
 const mark = (cx, cy, r, id) => `<defs><radialGradient id="${id}" cx=".34" cy=".28" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>`
-  + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${LAV}"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id})"/>`;
+  + `<circle class="ink" cx="${cx}" cy="${cy}" r="${r}" fill="${LAV}"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id})"/>`;
 const svg = (size, body, bg = "") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${bg}${body}</svg>\n`;
 
 writeFileSync(new URL("./public/icon.svg", import.meta.url), svg(512, mark(256, 256, 232, "i")));
 writeFileSync(new URL("./public/icon-maskable.svg", import.meta.url), svg(512, mark(256, 256, 168, "m"), `<rect width="512" height="512" fill="#ffffff"/>`));
-writeFileSync(new URL("./public/favicon.svg", import.meta.url), svg(64, mark(32, 32, 29, "f")));
+writeFileSync(new URL("./public/favicon.svg", import.meta.url), svg(64, `<style>@media (prefers-color-scheme: dark) { .ink { fill: #ecedef; } }</style>` + mark(32, 32, 29, "f")));
 
 // The starter as the page draws it: its glyph, a small tree with every pip one dot and a line to each pip it sits inside.
 const starter = normalize(STARTER);
