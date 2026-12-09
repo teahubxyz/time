@@ -57,13 +57,16 @@ it. On a phone it's one view at a time with Chat / Pip / Chats tabs at the botto
 can let the root pip's colour lead the buttons and your bubbles instead.
 
 While pip thinks, the pips on every picture of it act it out: thinking pips bob and look around, chosen ones swell by their
-weight, skipped ones grey out, finished ones smile. Each reply shows which pips spoke (with the router's weights) and opens
+weight, skipped ones grey out, finished ones hop. Each reply shows which pips spoke (with the router's weights) and opens
 to every draft, each with what it cost.
 
-Inside the dot, emoji pips are bare [Noto emoji](https://github.com/googlefonts/noto-emoji) (Apache 2.0), still at rest and
-[animated](https://googlefonts.github.io/noto-emoji-animation/) (CC BY 4.0) while they work; the Worker serves them from
-`/emoji/<code points>.png|webp` so the page stays same-origin and works offline once seen. Mixes inside are a dotted line
-wearing their emoji on the rim; the root is the dot.
+A pip is a dot, like the pips on a die: each one a coloured dot, set inside its parent where a die would put its pips
+(one to seven; eight go on a ring). Mixes inside are a dotted line in their colour; the root is the dot. `pip.moe/` is the
+landing page and the chat lives at `/chat`; the header avatars are flip cards (the dot on the front, its pips on the back).
+
+An emoji-named pip can wear its emoji instead (the emoji row in the inspector): bare [Noto emoji](https://github.com/googlefonts/noto-emoji)
+(Apache 2.0), still at rest and [animated](https://googlefonts.github.io/noto-emoji-animation/) (CC BY 4.0) while it works.
+The Worker serves them from `/emoji/<code points>.png|webp` so the page stays same-origin and works offline once seen.
 
 ## What things cost
 

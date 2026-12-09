@@ -162,6 +162,11 @@ input, textarea, select { font: inherit; color: inherit; }
 .pip .ring { fill: var(--c); fill-opacity: 0.15; stroke: var(--c); stroke-width: 1.6px; vector-effect: non-scaling-stroke; transition: fill-opacity 300ms; }
 .pip.root > .body > .ring { fill-opacity: 0.2; stroke-width: 2.4px; }
 .pip .fill { fill: var(--c); }
+.dot .link { stroke: var(--c); stroke-opacity: 0.55; stroke-width: 1.8px; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: stroke-opacity 300ms, stroke-width 300ms; pointer-events: none; }
+.dot .link.live { stroke-opacity: 0.95; stroke-width: 2.6px; }
+.dot .link.skipped { stroke-opacity: 0.14; }
+.pip .pname { fill: var(--eye); font-family: var(--ui); font-weight: 650; text-anchor: middle; dominant-baseline: central; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.pip.happy:not(:has(image.noto)) > .body { animation: hop 0.5s var(--spring); }
 .pip .face { fill: var(--eye); }
 .pip .mouth, .pip .happy path { fill: none; stroke: var(--eye); stroke-width: 0.075; stroke-linecap: round; }
 .pip .cheek { fill: #ff8fab; opacity: 0.5; }
@@ -169,7 +174,7 @@ input, textarea, select { font: inherit; color: inherit; }
 .pip .happy { display: none; }
 .pip .name { fill: var(--eye); opacity: 0.72; font: 600 0.3px var(--ui); text-anchor: middle; pointer-events: none; }
 .pip .halo, .pip .sel-ring, .pip .share-ring { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; }
-.pip .share-ring { stroke: var(--c); stroke-width: 2.4px; stroke-dasharray: 0 5; stroke-linecap: round; opacity: 0.9; }
+.pip .share-ring { stroke: var(--c); stroke-width: 1.4px; opacity: 0.55; }
 .pip .sel-ring { stroke: var(--ink); stroke-width: 2px; stroke-dasharray: 5 4; opacity: 0; transition: opacity 200ms; }
 .pip.sel .sel-ring { opacity: 0.9; animation: spin-dash 8s linear infinite; }
 .pip .halo { stroke: var(--c); stroke-width: 6px; opacity: 0; transform-box: fill-box; transform-origin: center; }

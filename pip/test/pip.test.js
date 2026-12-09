@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  STARTER, normalize, parse, print, layout, ring, encodeShare, decodeShare, readWeights, choose, think, parentsOf,
+  STARTER, normalize, parse, print, layout, ring, dice, graph, encodeShare, decodeShare, readWeights, choose, think, parentsOf,
   dfsOrder, nextName, demoReply, LIMITS, isEmoji, called, withSight,
 } from "../public/pip.js";
 
@@ -75,12 +75,17 @@ test("layout puts every place a pip appears inside its parent", () => {
     const p = nodes.find((q) => n.key.startsWith(q.key + "/") && q.depth === n.depth - 1);
     assert.ok(Math.hypot(n.x - p.x, n.y - p.y) + n.r <= p.r + 1e-9, `${n.key} sits inside ${p.key}`);
   }
-  for (const k of [2, 3, 5, 8]) {
-    const c = ring(k);
-    for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++)
-      assert.ok(Math.hypot(c[i].x - c[j].x, c[i].y - c[j].y) >= c[i].r + c[j].r - 1e-9, "siblings don't overlap");
+  for (const k of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const c = dice(k);
+    assert.equal(c.length, k);
+    for (let i = 0; i < k; i++) {
+      assert.ok(Math.hypot(c[i].x, c[i].y) + c[i].r <= 1 + 1e-9, `${k}: pip ${i} stays inside the dot`);
+      for (let j = i + 1; j < k; j++)
+        assert.ok(Math.hypot(c[i].x - c[j].x, c[i].y - c[j].y) >= c[i].r + c[j].r - 1e-9, `${k}: siblings don't overlap`);
+    }
   }
-  assert.ok(ring(2)[0].x < ring(2)[1].x, "two read left to right");
+  assert.ok(dice(2)[0].x < dice(2)[1].x && dice(2)[0].y < dice(2)[1].y, "two sit on the diagonal, read left to right");
+  assert.deepEqual(dice(5)[2], { x: 0, y: 0, r: dice(5)[0].r }, "five has one in the middle, like a die");
   assert.equal(layout(t, "🧭").length, 3, "diving into a pip lays out just that pip");
 });
 
@@ -268,18 +273,39 @@ test("every template is a valid pip", async () => {
   assert.equal(print(normalize(TEMPLATES.org.tree)), "👑(💰, 🛠️, 📣, ⚖️)");
 });
 
-test("a pip can be a coloured dot instead of its emoji, and share links keep that", async () => {
+test("a pip is a dot; an emoji pip can wear its emoji instead, and share links keep that", async () => {
   const { showsEmoji } = await import("../public/pip.js");
   const t = structuredClone(STARTER);
-  t.pips["🎨"].dot = true;
-  t.pips["🦄"].dot = true;
+  t.pips["🎨"].emoji = true;
   const n = normalize(t);
-  assert.equal(showsEmoji(n, "🎨"), false);
-  assert.equal(showsEmoji(n, "🧭"), true);
+  assert.equal(showsEmoji(n, "🎨"), true);
+  assert.equal(showsEmoji(n, "🦄"), false, "dots unless asked");
   const back = decodeShare(encodeShare(n));
-  assert.equal(back.pips["🦄"].dot, true);
-  assert.equal(back.pips["🧭"].dot, false);
-  const word = normalize({ root: "pip", pips: { pip: { dot: true, kids: [] } } });
-  assert.equal(word.pips.pip.dot, false, "a word pip is a dot anyway; the flag is only for emoji");
+  assert.equal(back.pips["🎨"].emoji, true);
+  assert.equal(back.pips["🧭"].emoji, false);
+  const word = normalize({ root: "pip", pips: { pip: { emoji: true, kids: [] } } });
+  assert.equal(word.pips.pip.emoji, false, "a word has no emoji to wear");
   assert.equal(showsEmoji(word, "pip"), false);
+});
+
+test("the die face: pips sit on the face, the ones inside them hang on lines, a shared pip is drawn once", () => {
+  for (const text of [print(normalize(STARTER)), "pip(a(b(c(d, e), f), g), h(i, c))", "pip(a, b, c, d, e, f, g, h)", "ceo(cfo(acct, tax), cto(be, fe, ops), cmo(seo, ads), law)"]) {
+    const t = parse(text);
+    const { nodes, edges } = graph(t);
+    const face = nodes[0];
+    assert.equal(face.name, t.root);
+    assert.equal(new Set(nodes.map((n) => n.name)).size, nodes.length, `${text}: every pip once`);
+    for (const n of nodes.slice(1)) {
+      assert.ok(Math.hypot(n.x, n.y) + n.r <= face.r + 1e-9, `${text}: ${n.name} stays on the face`);
+      for (const m of nodes.slice(1)) if (m !== n) assert.ok(Math.hypot(n.x - m.x, n.y - m.y) >= n.r + m.r - 1e-6, `${text}: ${n.name} and ${m.name} don't overlap`);
+    }
+    for (const e of edges) assert.ok(t.pips[e.from].kids.includes(e.to), `${text}: ${e.from}→${e.to} is a real nesting`);
+  }
+  const g = graph(normalize(STARTER));
+  assert.deepEqual(g.nodes.find((n) => n.name === "🦉").parents, ["🎨", "🧭"], "the critic hangs off both halves");
+  assert.equal(g.edges.length, 4);
+  assert.deepEqual(graph(normalize(STARTER), "🦄", { depth: 1 }).nodes.map((n) => n.name), ["🦄", "🎨", "🧭"], "depth 1: just the face's own pips");
+  const flat = graph(parse("pip(a, b, c, d, e)"));
+  assert.equal(flat.edges.length, 0);
+  assert.ok(Math.abs(flat.nodes[3].x) < 1e-9 && Math.abs(flat.nodes[3].y) < 1e-9, "five has one in the middle, like a die");
 });

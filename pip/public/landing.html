@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>pip · a dot full of dots</title>
-<meta name="description" content="pip is a mixture of experts you build out of emoji: pips inside pips, each with its own model. Ask once; the best ones answer and pip braids them into one reply.">
+<meta name="description" content="pip is a mixture of experts you build out of dots: pips inside pips, each with its own model. Ask once; the best ones answer and pip braids them into one reply.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#17191d" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="__HOME__/">
@@ -12,14 +12,14 @@
 <meta property="og:site_name" content="pip">
 <meta property="og:url" content="__HOME__/">
 <meta property="og:title" content="pip · a dot full of dots">
-<meta property="og:description" content="A mixture of experts you build out of emoji. Put pips inside pips, give each its own model, and watch the best ones answer.">
+<meta property="og:description" content="A mixture of experts you build out of dots. Put pips inside pips, give each its own model, and watch the best ones answer.">
 <meta property="og:image" content="__HOME__/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="pip: one lavender dot beside the words a dot full of dots">
+<meta property="og:image:alt" content="pip: a lavender dot with coloured dots inside it, set like the pips on a die">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="pip · a dot full of dots">
-<meta name="twitter:description" content="A mixture of experts you build out of emoji. Put pips inside pips, give each its own model, and watch the best ones answer.">
+<meta name="twitter:description" content="A mixture of experts you build out of dots. Put pips inside pips, give each its own model, and watch the best ones answer.">
 <meta name="twitter:image" content="__HOME__/og.png">
 <meta name="pip-rev" content="__REV__">
 <meta name="pip-home" content="__HOME__">
@@ -47,9 +47,9 @@
     <button class="hcard" id="heroCard" aria-label="Turn pip over">
       <span class="ava big" id="heroAva" aria-hidden="true"></span>
     </button>
-    <p class="flipnote" id="flipNote">tap to turn me over</p>
+    <p class="beat" id="beat" aria-live="polite">&nbsp;</p>
     <h1>A dot full of dots.</h1>
-    <p class="lede">pip is a mixture of experts you build out of emoji. Put pips inside pips, give each one its own model, and ask once. The best pips answer, and pip braids them into one reply.</p>
+    <p class="lede">pip is a mixture of experts you build out of dots. Put pips inside pips, give each one its own model, and ask once. The best pips answer, and pip braids them into one reply.</p>
     <div class="ctas">
       <a class="cta" href="/chat" id="heroCta">Start chatting</a>
       <a class="ghost" href="#shapes">Start from a shape</a>
@@ -60,14 +60,11 @@
   <section class="band shape">
     <div class="wrap two">
       <div>
-        <h2>Write it like a sentence</h2>
-        <p>Your pip is the outer dot. Every pip inside it can be a mix of its own, up to six deep, and a pip can sit in more than one mix.</p>
-        <code class="notation" id="shapeLine">🦄(🎨(💭, 🦉), 🧭(🦉, 🔭))</code>
-        <ul class="legend">
-          <li><b>🦄</b> is your pip, the one voice you talk to.</li>
-          <li><b>🎨</b> imagines and <b>🧭</b> keeps it grounded.</li>
-          <li><b>🦉</b> sits in both halves. A shared pip thinks once per message, and both of them hear it.</li>
-        </ul>
+        <h2>Pips inside pips</h2>
+        <p>Your pip is the outer dot. Its pips sit on it the way pips sit on a die, and the pips inside those hang off them on lines, up to six deep. A pip in two places is drawn once, with a line to each.</p>
+        <div class="notation dotline" id="shapeLine" aria-label="The shape, written in dots"></div>
+        <ul class="legend" id="legend"></ul>
+        <p class="aside">Name them with words or emoji when you want to write it down: <code id="shapeText"></code></p>
       </div>
       <svg class="dot shapedot" id="shapeDot" role="img" aria-label="The shape drawn as a dot full of dots"></svg>
     </div>
@@ -76,7 +73,7 @@
   <section class="band" id="shapes">
     <div class="wrap">
       <h2>Start from a shape</h2>
-      <p class="sub">Pick one, then make it yours: rename, recolour, nest, share.</p>
+      <p class="sub">Pick one, then make it yours: recolour, nest, name, share.</p>
       <div class="cards" id="cards"></div>
     </div>
   </section>

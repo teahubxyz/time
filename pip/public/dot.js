@@ -1,5 +1,5 @@
 // pip.moe: drawing a pip. Shared by the chat (app.js) and the landing page (landing.js); the shapes come from pip.js.
-import { layout, parentsOf, isEmoji, showsEmoji, called, seeded } from "./pip.js";
+import { graph, isEmoji, showsEmoji, called, seeded } from "./pip.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const KIND_ICON = { image: "🎨", video: "🎬", music: "🎵", tts: "🗣️", asr: "👂", embedding: "🧮", upscale: "🔍", inpaint: "🖌️", text: "💬" };
@@ -15,64 +15,82 @@ export const seqOf = (e) => [...e].map((c) => c.codePointAt(0).toString(16)).fil
 export const noAnim = new Set();   // emoji Google hasn't animated: they stay still
 export const noto = (e, size = 0.86, y = 0) => `<image class="noto" href="/emoji/${seqOf(e)}.png" data-seq="${seqOf(e)}" data-e="${esc(e)}" x="${-size}" y="${(y - size).toFixed(3)}" width="${size * 2}" height="${size * 2}"/>`;
 
-/** Draw `root` and everything inside it into an <svg>. `px` is roughly how wide it shows, which decides how much detail is
- *  worth drawing. `depth` stops the drawing that many levels down (a mix there shows as itself, not its insides); `head`
- *  lifts the root's emoji above the dot; `caps(name)` adds sense badges; `labels` names word pips. */
+/** Draw `root` as a die face: the face is the pip, its pips sit on it like a die's, and their pips hang off them on lines
+ *  (pip.js graph). `px` is roughly how wide it shows, which decides how much detail is worth drawing. `depth` stops the
+ *  drawing that many levels down; `head` lifts the root's emoji above the face (when it wears one); `caps(name)` adds
+ *  sense badges; `labels` writes names small inside the dots. */
 export function drawDot(svg, tree, root, { px = 320, labels = false, caps = null, head = false, depth = Infinity, rim = true } = {}) {
   const unit = px / 2.16;
-  const nodes = layout(tree, root, { min: 2.2 / unit }).filter((n) => n.depth <= depth);
-  const parents = parentsOf(tree);
+  const { nodes, edges } = graph(tree, root, { depth });
+  if (!nodes.length) { svg.innerHTML = ""; return; }
   head = head && showsEmoji(tree, root) && !!(tree.pips[root] || {}).kids?.length && depth > 0;
   svg.setAttribute("viewBox", head ? "-1.08 -1.46 2.16 2.54" : "-1.08 -1.08 2.16 2.16");
   svg.classList.toggle("headed", head);
   const gid = (svg.id || "d" + Math.round(seeded(root + px) * 1e6)) + "-shine";
+  const at = new Map(nodes.map((n) => [n.name, n]));
   let h = `<defs><radialGradient id="${gid}" cx=".34" cy=".28" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>`;
-  for (const n of nodes) {
+  const style = (n) => `--c:${tree.pips[n.name].color};--eye:${eyeOf(tree.pips[n.name].color)}`;
+  // the face: the pip itself
+  const face = nodes[0], fp = tree.pips[face.name];
+  h += `<g class="pip ${face.mix ? "mix" : "leaf"} root" data-name="${esc(face.name)}" data-key="${esc(face.key)}" style="${style(face)}" transform="scale(${face.r.toFixed(4)})">`;
+  h += `<title>${esc(called(face.name))}${fp.kids.length ? ` (${fp.kids.length} inside)` : ""}</title><circle class="halo" r="1"/><g class="body">`;
+  if (face.mix || !showsEmoji(tree, face.name)) h += `<circle class="${face.mix ? "ring" : "fill"}" r="1"/>${face.mix ? "" : `<circle r="1" fill="url(#${gid})"/>`}`;
+  else h += `<circle class="tint" r="1"/><circle r="1" fill="url(#${gid})"/>`;
+  if (showsEmoji(tree, face.name)) {
+    if (!face.mix) h += noto(face.name, 0.7);
+    else if (rim && !head && face.r * unit >= 12) h += `<circle class="rim-bg" cy="-1" r=".13"/>${noto(face.name, 0.107, -1)}`;
+  }
+  h += `</g><circle class="sel-ring" r="1.04"/></g>`;
+  // the lines between a pip and the pips inside it
+  for (const e of edges) {
+    const a = at.get(e.from), b = at.get(e.to);
+    h += `<line class="link" data-from="${esc(e.from)}" data-to="${esc(e.to)}" style="--c:${tree.pips[e.to].color}" x1="${a.x.toFixed(4)}" y1="${a.y.toFixed(4)}" x2="${b.x.toFixed(4)}" y2="${b.y.toFixed(4)}"/>`;
+  }
+  // the pips, deepest first so the first ones sit on top
+  for (const n of nodes.slice(1).sort((a, b) => b.depth - a.depth)) {
     const p = tree.pips[n.name];
     const rp = n.r * unit;
-    const mix = n.mix && n.depth < depth;
-    const shared = (parents[n.name] || []).length > 1;
-    const cls = `pip ${mix ? "mix" : "leaf"}${n.depth === 0 ? " root" : ""}${shared ? " shared" : ""}`;
-    const style = `--c:${p.color};--eye:${eyeOf(p.color)};--blink:${(seeded(n.key) * 5.5).toFixed(2)}s`;
-    h += `<g class="${cls}" data-name="${esc(n.name)}" data-key="${esc(n.key)}" style="${style}" transform="translate(${n.x.toFixed(4)} ${n.y.toFixed(4)}) scale(${n.r.toFixed(4)})">`;
-    h += `<title>${esc(called(n.name))}${n.mix ? ` (${p.kids.length} inside)` : ""}</title><circle class="halo" r="1"/><g class="body">`;
-    const emoji = showsEmoji(tree, n.name);
-    if (mix) {
-      // The root is the dot; mixes inside it are a dotted line in their colour, wearing their emoji on the rim.
-      h += `<circle class="ring${n.depth ? " inner" : ""}" r="1"/>`;
-      const rb = Math.min(0.24, 0.13 / n.r);
-      if (emoji && rp >= 12 && (n.depth || (rim && !head))) h += `${n.depth ? "" : `<circle class="rim-bg" cy="-1" r="${rb.toFixed(3)}"/>`}${noto(n.name, rb * 0.82, -1)}`;
-    } else if (emoji) {
-      // An emoji pip inside the dot is just its emoji (Noto, animated while it works); alone, it sits on a circle of its colour.
-      h += n.depth ? `<circle class="hit" r="1"/>` : `<circle class="tint" r="1"/><circle r="1" fill="url(#${gid})"/>`;
-      if (rp >= 4) h += noto(n.name, n.depth ? 0.92 : 0.7);
+    if (rp < 1.2) continue;
+    const cls = `pip ${n.mix ? "mix" : "leaf"}${n.parents.length > 1 ? " shared" : ""}`;
+    h += `<g class="${cls}" data-name="${esc(n.name)}" data-key="${esc(n.key)}" style="${style(n)};--blink:${(seeded(n.key) * 5.5).toFixed(2)}s" transform="translate(${n.x.toFixed(4)} ${n.y.toFixed(4)}) scale(${n.r.toFixed(4)})">`;
+    h += `<title>${esc(called(n.name))}${n.mix ? ` (${p.kids.length} inside)` : ""}${n.parents.length > 1 ? ` · in ${n.parents.join(" and ")}` : ""}</title><circle class="halo" r="1"/><g class="body">`;
+    if (showsEmoji(tree, n.name)) {
+      // wearing its emoji: just the emoji (Noto, animated while it works)
+      h += `<circle class="hit" r="1"/>`;
+      if (rp >= 4) h += noto(n.name, 0.92);
     } else {
-      // A coloured dot: a word pip (with a face when there's room) or an emoji pip set to look like a dot (just the dot).
+      // a pip: a coloured dot, like the pips on a die. Where there's room to edit, its name sits small inside.
       h += `<circle class="fill" r="1"/><circle r="1" fill="url(#${gid})"/>`;
-      if (!isEmoji(n.name) && rp >= 5) {
-        h += `<g class="face"><g class="eyes"><ellipse cx="-.3" cy="-.1" rx=".095" ry=".13"/><ellipse cx=".3" cy="-.1" rx=".095" ry=".13"/></g>`;
-        h += `<g class="happy"><path d="M-.41 -.06 Q-.3 -.22 -.19 -.06"/><path d="M.19 -.06 Q.3 -.22 .41 -.06"/></g>`;
-        if (rp >= 12) h += `<ellipse class="cheek" cx="-.52" cy=".14" rx=".13" ry=".075"/><ellipse class="cheek" cx=".52" cy=".14" rx=".13" ry=".075"/><path class="mouth" d="M-.09 .13 Q0 .22 .09 .13"/>`;
-        h += `</g>`;
-        if (labels && rp >= 24) h += `<text class="name" y=".64">${esc(n.name)}</text>`;
+      if (labels && rp >= 20) {
+        const len = [...n.name].length;
+        const fs = isEmoji(n.name) ? 0.62 : Math.min(0.5, 1.5 / Math.max(1, len));
+        h += `<text class="pname" y=".04" font-size="${fs.toFixed(3)}">${esc(n.name)}</text>`;
       }
     }
-    if (caps && !mix && rp >= 16) {
+    if (caps && !n.mix && rp >= 16) {
       const c = caps(n.name);
       const marks = [c.makes ? KIND_ICON[c.makes] : "", c.sees ? "👁️" : "", c.web && p.web ? "🌐" : ""].filter(Boolean).slice(0, 2);
       marks.forEach((m, i) => { const x = 0.74 - i * 0.44, y = -0.74; h += `<circle class="badge-bg" cx="${x}" cy="${y}" r=".2"/><text class="badge" x="${x}" y="${y}">${m}</text>`; });
     }
-    h += `</g>`;
-    if (shared && rp >= 5) h += `<circle class="share-ring" r="1.1"/>`;
-    h += `<circle class="sel-ring" r="${mix ? 1.04 : 1.18}"/></g>`;
+    h += `</g><circle class="sel-ring" r="1.18"/></g>`;
   }
   if (head) {
-    const p = tree.pips[root];
-    h += `<g class="pip root head" data-name="${esc(root)}" data-key="${esc(root)}" style="--c:${p.color}"><title>${esc(called(root))}</title>`;
+    h += `<g class="pip root head" data-name="${esc(root)}" data-key="${esc(root)}" style="--c:${fp.color}"><title>${esc(called(root))}</title>`;
     h += `<circle class="hit" cy="-1.21" r=".24"/>${noto(root, 0.23, -1.21)}</g>`;
   }
   svg.innerHTML = h;
   for (const img of svg.querySelectorAll("image.noto")) img.addEventListener("error", notoFailed);
+}
+
+/** Light up the lines with the pips: a line to a pip that's working glows, a line to one that sat out fades. */
+export function linkStates(root = document) {
+  for (const l of root.querySelectorAll(".dot .link")) {
+    const svg = l.ownerSVGElement;
+    const to = svg && svg.querySelector(`.pip[data-name="${CSS.escape(l.dataset.to)}"]`);
+    const c = to ? to.classList : null;
+    l.classList.toggle("skipped", !!c && c.contains("skipped"));
+    l.classList.toggle("live", !!c && (c.contains("thinking") || c.contains("looking") || c.contains("chosen")));
+  }
 }
 
 /** A Noto picture that didn't come: an animated one falls back to still, a still one to the system's emoji. */
@@ -102,7 +120,7 @@ export function notoFailed(e) {
   img.replaceWith(t);
 }
 
-/** A pip's face as a flip card: the front is its emoji (Noto) or its coloured dot; the back is the dot with its pips inside,
+/** A pip's face as a flip card: the front is its coloured dot (or its emoji, if it wears one); the back is the dot with its pips inside,
  *  drawn one level deep so it reads at small sizes (`depth: Infinity` for the whole thing). The card's element gets
  *  `.flipped` to turn over; callers decide when (hover, tap, a timer). */
 export function flipCard(el, tree, root, { px = 40, depth = 1, animate = false } = {}) {

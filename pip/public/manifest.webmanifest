@@ -5,7 +5,7 @@
   "start_url": "/chat",
   "scope": "/",
   "display": "standalone",
-  "description": "A mixture of experts you build out of emoji: pips inside pips, each with its own model.",
+  "description": "A mixture of experts you build out of dots: pips inside pips, each with its own model.",
   "theme_color": "#ffffff",
   "background_color": "#ffffff",
   "icons": [

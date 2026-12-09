@@ -3,7 +3,7 @@ import {
   STARTER, PALETTE, LIMITS, MODEL, normalize, parse, print, layout, parentsOf, dfsOrder, nextColor, nextName,
   encodeShare, decodeShare, think, demoReply, seeded, stripThink, isName, isEmoji, showsEmoji, called, NEW_PIPS, TEMPLATES,
 } from "./pip.js";
-import { drawDot, flipCard, noAnim, luminance, KIND_ICON } from "./dot.js";
+import { drawDot, flipCard, linkStates, noAnim, luminance, KIND_ICON } from "./dot.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -201,6 +201,7 @@ function applyLive() {
     c.setAttribute("aria-pressed", String(c.dataset.name === S.sel));
   }
   for (const d of $$(".dot")) d.classList.toggle("idle", !S.busy);
+  linkStates();
   for (const img of $$(".ava.live .front img.emo-img")) {
     const seq = img.dataset.seq;
     const want = S.busy && !noAnim.has(seq) ? `/emoji/${seq}.webp` : `/emoji/${seq}.png`;
@@ -406,7 +407,7 @@ function renderInspector() {
       <input id="iName" value="${esc(name)}" maxlength="${LIMITS.name}" aria-label="Name: a word or an emoji" title="A word or an emoji" spellcheck="false" autocomplete="off" autocapitalize="off">
       <span class="kind">${esc(kind)} · ${esc(where)}</span>
     </div>
-    <div class="emo-row" role="group" aria-label="Be an emoji or a dot"><button class="be-dot" data-be-dot="1" style="--c:${p.color}" aria-pressed="${!showsEmoji(S.tree, name)}" title="Be a coloured dot" aria-label="Be a coloured dot"><i></i></button>${emojis.map((e) => `<button data-be="${e}" aria-pressed="${e === name && showsEmoji(S.tree, name)}" title="${S.tree.pips[e] && e !== name ? `${called(e)} is taken` : `be ${called(e)}`}" ${S.tree.pips[e] && e !== name ? "disabled" : ""}>${e}</button>`).join("")}</div>
+    <div class="emo-row" role="group" aria-label="A dot, or an emoji to wear"><button class="be-dot" data-be-dot="1" style="--c:${p.color}" aria-pressed="${!showsEmoji(S.tree, name)}" title="Just a dot" aria-label="Just a dot"><i></i></button>${emojis.map((e) => `<button data-be="${e}" aria-pressed="${e === name && showsEmoji(S.tree, name)}" title="${S.tree.pips[e] && e !== name ? `${called(e)} is taken` : `wear ${e}`}" ${S.tree.pips[e] && e !== name ? "disabled" : ""}>${e}</button>`).join("")}</div>
     <div class="swatches" role="radiogroup" aria-label="Colour">
       ${PALETTE.map((c) => `<button class="swatch" role="radio" data-color="${c}" style="--c:${c}" aria-checked="${c === p.color}" aria-label="${c}"></button>`).join("")}
       <label class="swatch custom" title="Any colour" aria-checked="${!PALETTE.includes(p.color)}"><input type="color" id="iColor" value="${p.color}" aria-label="Any colour"></label>
@@ -534,12 +535,11 @@ function bindStudio() {
     const name = current();
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.dataset.beDot) {
-      if (isEmoji(name)) editPip(name, (p) => (p.dot = true));
-      else toast(`${name} is already a dot. Pick an emoji to make it one.`);
-    } else if (b.dataset.be) {
-      if (b.dataset.be === name) editPip(name, (p) => (p.dot = false));
-      else if (rename(name, b.dataset.be)) { editPip(b.dataset.be, (p) => (p.dot = false)); select(b.dataset.be); }
+    if (b.dataset.beDot) editPip(name, (p) => (p.emoji = false));
+    else if (b.dataset.be) {
+      // wearing an emoji names the pip after it too (names are how notation and share links know a pip)
+      if (b.dataset.be === name) editPip(name, (p) => (p.emoji = true));
+      else if (rename(name, b.dataset.be)) { editPip(b.dataset.be, (p) => (p.emoji = true)); select(b.dataset.be); }
     }
     else if (b.id === "pickModel") openPicker({ forPip: name, current: S.tree.pips[name].model });
     else if (b.id === "useDefault") editPip(name, (p) => (p.model = ""));
@@ -708,7 +708,7 @@ function renderChat() {
     box.innerHTML = `<div class="empty">
       <svg class="dot" id="hero" viewBox="-1.08 -1.08 2.16 2.16" role="img" aria-label="${esc(called(S.tree.root))}"></svg>
       <h2>Hi, I'm ${esc(called(S.tree.root))}.</h2>
-      <p>A dot full of dots. Every message goes to the pips inside me, the best ones answer, and I blend them into one reply. Give a pip a model that sees, or one that makes pictures, and I can too.</p>
+      <p>A dot full of dots. Every message goes to the pips inside me, the best ones answer, and I braid them into one reply. Give a pip a model that sees, or one that makes pictures, and I can too.</p>
       <div class="suggest">${SUGGEST.map((s) => `<button data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div>
       ${hasKey() ? "" : `<div class="keynote">Demo mode: the pips light up, the words are placeholders. <button data-open="settings">Add a key</button></div>`}
     </div>`;
