@@ -1,9 +1,9 @@
 // pip.moe: the page. The pure parts (shape, notation, layout, one turn of thinking) live in pip.js.
 import {
-  STARTER, PALETTE, LIMITS, MODEL, normalize, parse, print, layout, parentsOf, dfsOrder, nextColor, nextName,
+  STARTER, PALETTE, LIMITS, MODEL, normalize, parse, print, die, parentsOf, dfsOrder, nextColor, nextName,
   encodeShare, decodeShare, think, demoReply, seeded, stripThink, isName, isEmoji, showsEmoji, called, NEW_PIPS, TEMPLATES,
 } from "./pip.js";
-import { drawDot, flipCard, linkStates, noAnim, luminance, KIND_ICON } from "./dot.js";
+import { drawDot, flipCard, noAnim, luminance, KIND_ICON } from "./dot.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -201,7 +201,6 @@ function applyLive() {
     c.setAttribute("aria-pressed", String(c.dataset.name === S.sel));
   }
   for (const d of $$(".dot")) d.classList.toggle("idle", !S.busy);
-  linkStates();
   for (const img of $$(".ava.live .front img.emo-img")) {
     const seq = img.dataset.seq;
     const want = S.busy && !noAnim.has(seq) ? `/emoji/${seq}.webp` : `/emoji/${seq}.png`;
@@ -330,7 +329,7 @@ const showCosts = () => S.cfg.costs !== "overview";
 
 function select(name, key) {
   S.sel = name && S.tree.pips[name] ? name : null;
-  S.selKey = S.sel ? key || (layout(S.tree, viewRoot()).find((n) => n.name === S.sel) || {}).key || null : null;
+  S.selKey = S.sel ? key || (die(S.tree, viewRoot()).find((n) => n.name === S.sel) || {}).key || null : null;
   applyLive();
   renderInspector();
 }
@@ -464,7 +463,7 @@ function bindStudio() {
     if (g && g.classList.contains("mix") && !g.classList.contains("root")) dive(g.dataset.name, g.dataset.key);
   });
   dot.addEventListener("keydown", (e) => {
-    const nodes = layout(S.tree, viewRoot());
+    const nodes = die(S.tree, viewRoot());
     const cur = nodes.find((n) => n.key === S.selKey) || nodes[0];
     const parentKey = (k) => k.slice(0, k.lastIndexOf("/"));
     let next = null;
@@ -492,7 +491,7 @@ function bindStudio() {
     const b = e.target.closest(".chip");
     if (!b) return;
     const name = b.dataset.name;
-    if (!layout(S.tree, viewRoot()).some((n) => n.name === name)) { S.path = [S.tree.root]; renderDots(); renderCrumbs(); }
+    if (!die(S.tree, viewRoot()).some((n) => n.name === name)) { S.path = [S.tree.root]; renderDots(); renderCrumbs(); }
     select(name);
   });
   const notation = $("#notation");

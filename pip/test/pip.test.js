@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  STARTER, normalize, parse, print, layout, ring, dice, graph, encodeShare, decodeShare, readWeights, choose, think, parentsOf,
+  STARTER, normalize, parse, print, die, encodeShare, decodeShare, readWeights, choose, think, parentsOf,
   dfsOrder, nextName, demoReply, LIMITS, isEmoji, called, withSight,
 } from "../public/pip.js";
 
@@ -63,30 +63,6 @@ test("normalize refuses cycles, clamps settings, drops unreachable pips", () => 
   assert.equal(t.pips.b.persona.length, LIMITS.persona);
   assert.equal(t.pips.b.model, "");
   assert.equal(t.pips.lost, undefined);
-});
-
-test("layout puts every place a pip appears inside its parent", () => {
-  const t = normalize(STARTER);
-  const nodes = layout(t);
-  assert.equal(nodes.length, 7, "critic appears twice");
-  assert.equal(nodes.filter((n) => n.name === "🦉").length, 2);
-  for (const n of nodes) {
-    if (!n.parent) continue;
-    const p = nodes.find((q) => n.key.startsWith(q.key + "/") && q.depth === n.depth - 1);
-    assert.ok(Math.hypot(n.x - p.x, n.y - p.y) + n.r <= p.r + 1e-9, `${n.key} sits inside ${p.key}`);
-  }
-  for (const k of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    const c = dice(k);
-    assert.equal(c.length, k);
-    for (let i = 0; i < k; i++) {
-      assert.ok(Math.hypot(c[i].x, c[i].y) + c[i].r <= 1 + 1e-9, `${k}: pip ${i} stays inside the dot`);
-      for (let j = i + 1; j < k; j++)
-        assert.ok(Math.hypot(c[i].x - c[j].x, c[i].y - c[j].y) >= c[i].r + c[j].r - 1e-9, `${k}: siblings don't overlap`);
-    }
-  }
-  assert.ok(dice(2)[0].x < dice(2)[1].x && dice(2)[0].y < dice(2)[1].y, "two sit on the diagonal, read left to right");
-  assert.deepEqual(dice(5)[2], { x: 0, y: 0, r: dice(5)[0].r }, "five has one in the middle, like a die");
-  assert.equal(layout(t, "🧭").length, 3, "diving into a pip lays out just that pip");
 });
 
 test("pips can be emoji, the way people write them", () => {
@@ -288,24 +264,32 @@ test("a pip is a dot; an emoji pip can wear its emoji instead, and share links k
   assert.equal(showsEmoji(word, "pip"), false);
 });
 
-test("the die face: pips sit on the face, the ones inside them hang on lines, a shared pip is drawn once", () => {
-  for (const text of [print(normalize(STARTER)), "pip(a(b(c(d, e), f), g), h(i, c))", "pip(a, b, c, d, e, f, g, h)", "ceo(cfo(acct, tax), cto(be, fe, ops), cmo(seo, ads), law)"]) {
-    const t = parse(text);
-    const { nodes, edges } = graph(t);
-    const face = nodes[0];
-    assert.equal(face.name, t.root);
-    assert.equal(new Set(nodes.map((n) => n.name)).size, nodes.length, `${text}: every pip once`);
-    for (const n of nodes.slice(1)) {
-      assert.ok(Math.hypot(n.x, n.y) + n.r <= face.r + 1e-9, `${text}: ${n.name} stays on the face`);
-      for (const m of nodes.slice(1)) if (m !== n) assert.ok(Math.hypot(n.x - m.x, n.y - m.y) >= n.r + m.r - 1e-6, `${text}: ${n.name} and ${m.name} don't overlap`);
-    }
-    for (const e of edges) assert.ok(t.pips[e.from].kids.includes(e.to), `${text}: ${e.from}→${e.to} is a real nesting`);
+test("dice all the way down: pips sit where a die puts them, and a pip with pips is a smaller die", () => {
+  const t = normalize(STARTER);
+  const nodes = die(t);
+  assert.equal(nodes[0].name, "🦄");
+  assert.ok(nodes[0].face);
+  const [art, compass] = [nodes.find((n) => n.key === "🦄/🎨"), nodes.find((n) => n.key === "🦄/🧭")];
+  assert.ok(art.face && compass.face, "the halves are die faces of their own");
+  assert.ok(art.x < 0 && art.y < 0 && compass.x > 0 && compass.y > 0, "two pips sit on the diagonal, like a die's two");
+  assert.equal(nodes.filter((n) => n.name === "🦉").length, 2, "a shared pip shows up in both");
+  for (const n of nodes.slice(1)) {
+    const p = nodes.find((q) => q.key === n.key.slice(0, n.key.lastIndexOf("/")));
+    assert.ok(Math.abs(n.x - p.x) + n.h <= p.h + 1e-9 && Math.abs(n.y - p.y) + n.h <= p.h + 1e-9, `${n.key} sits inside ${p.key}`);
   }
-  const g = graph(normalize(STARTER));
-  assert.deepEqual(g.nodes.find((n) => n.name === "🦉").parents, ["🎨", "🧭"], "the critic hangs off both halves");
-  assert.equal(g.edges.length, 4);
-  assert.deepEqual(graph(normalize(STARTER), "🦄", { depth: 1 }).nodes.map((n) => n.name), ["🦄", "🎨", "🧭"], "depth 1: just the face's own pips");
-  const flat = graph(parse("pip(a, b, c, d, e)"));
-  assert.equal(flat.edges.length, 0);
-  assert.ok(Math.abs(flat.nodes[3].x) < 1e-9 && Math.abs(flat.nodes[3].y) < 1e-9, "five has one in the middle, like a die");
+  for (let k = 1; k <= 8; k++) {
+    const names = Array.from({ length: k }, (_, i) => `p${i}`);
+    const kids = die(parse(`f(${names.join(", ")})`)).slice(1);
+    assert.equal(new Set(kids.map((n) => `${n.x.toFixed(3)},${n.y.toFixed(3)}`)).size, k, `${k}: every pip has its own spot`);
+    // and with every pip a die of its own (the biggest they get), neighbours still don't touch
+    const nest = die(parse(`f(${names.map((n) => `${n}(${n}x)`).join(", ")})`)).filter((n) => n.depth === 1);
+    for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
+      const [a, b] = [nest[i], nest[j]];
+      assert.ok(Math.abs(a.x - b.x) >= a.h + b.h - 1e-9 || Math.abs(a.y - b.y) >= a.h + b.h - 1e-9, `${k}: dice ${i} and ${j} don't overlap`);
+    }
+  }
+  const five = die(parse("f(a, b, c, d, e)"));
+  assert.ok(Math.abs(five[3].x) < 1e-9 && Math.abs(five[3].y) < 1e-9, "five has one in the middle");
+  assert.equal(die(t, "🧭").length, 3, "diving into a pip draws just that pip");
+  assert.deepEqual(die(t, "🦄", { depth: 1 }).map((n) => [n.name, n.face]), [["🦄", true], ["🎨", false], ["🧭", false]], "depth 1: the face and its plain pips");
 });

@@ -161,37 +161,24 @@ input, textarea, select { font: inherit; color: inherit; }
 .pip .body { transform-box: fill-box; transform-origin: center; transition: transform 450ms var(--spring), opacity 300ms, filter 300ms; }
 .pip .ring { fill: var(--c); fill-opacity: 0.15; stroke: var(--c); stroke-width: 1.6px; vector-effect: non-scaling-stroke; transition: fill-opacity 300ms; }
 .pip.root > .body > .ring { fill-opacity: 0.2; stroke-width: 2.4px; }
+/* a die inside a die: a little more colour, so it reads as its own face */
+.pip .ring.sub { fill-opacity: 0.22; stroke-width: 1.5px; }
+.pip.die.thinking > .body > .ring.sub { fill-opacity: 0.36; }
 .pip .fill { fill: var(--c); }
-.dot .link { stroke: var(--c); stroke-opacity: 0.55; stroke-width: 1.8px; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: stroke-opacity 300ms, stroke-width 300ms; pointer-events: none; }
-.dot .link.live { stroke-opacity: 0.95; stroke-width: 2.6px; }
-.dot .link.skipped { stroke-opacity: 0.14; }
 .pip .pname { fill: var(--eye); font-family: var(--ui); font-weight: 650; text-anchor: middle; dominant-baseline: central; pointer-events: none; user-select: none; -webkit-user-select: none; }
 .pip.happy:not(:has(image.noto)) > .body { animation: hop 0.5s var(--spring); }
-.pip .face { fill: var(--eye); }
-.pip .mouth, .pip .happy path { fill: none; stroke: var(--eye); stroke-width: 0.075; stroke-linecap: round; }
-.pip .cheek { fill: #ff8fab; opacity: 0.5; }
-.pip .eyes { transform-box: fill-box; transform-origin: center; animation: blink 5.5s infinite; animation-delay: var(--blink, 0s); }
-.pip .happy { display: none; }
-.pip .name { fill: var(--eye); opacity: 0.72; font: 600 0.3px var(--ui); text-anchor: middle; pointer-events: none; }
-.pip .halo, .pip .sel-ring, .pip .share-ring { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; }
-.pip .share-ring { stroke: var(--c); stroke-width: 1.4px; opacity: 0.55; }
+.pip .halo, .pip .sel-ring { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; }
 .pip .sel-ring { stroke: var(--ink); stroke-width: 2px; stroke-dasharray: 5 4; opacity: 0; transition: opacity 200ms; }
 .pip.sel .sel-ring { opacity: 0.9; animation: spin-dash 8s linear infinite; }
 .pip .halo { stroke: var(--c); stroke-width: 6px; opacity: 0; transform-box: fill-box; transform-origin: center; }
 .pip:hover > .body > .fill, .pip:hover > .body > .ring { filter: brightness(1.05); }
-.dot.listening .pip .eyes { transform: translateY(12%); transition: transform 300ms var(--ease); }
 .pip.thinking > .body { animation: bob 0.9s ease-in-out infinite alternate; }
-.pip.thinking .eyes { animation: look 1.6s ease-in-out infinite; }
 .pip.thinking .halo { animation: halo 1.2s ease-out infinite; }
 .pip.mix.thinking > .body > .ring { fill-opacity: 0.32; }
 .pip.chosen > .body { transform: scale(calc(1 + var(--w, 0) * 0.16)); }
 .pip.skipped > .body { opacity: 0.28; filter: grayscale(0.7); }
-.pip.happy .eyes { display: none; }
-.pip.happy .happy { display: inline; }
 .pip.oops > .body { animation: shake 0.4s ease-in-out 2; }
 .dot.idle .pip.root > .body { animation: breathe 5s ease-in-out infinite; }
-@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
-@keyframes look { 0%, 100% { transform: translate(0, -10%); } 30% { transform: translate(-14%, -16%); } 70% { transform: translate(14%, -16%); } }
 @keyframes bob { from { transform: scale(1); } to { transform: scale(1.08); } }
 @keyframes breathe { 50% { transform: scale(0.985); } }
 @keyframes halo { from { opacity: 0.55; transform: scale(1); } to { opacity: 0; transform: scale(1.35); } }
@@ -294,15 +281,11 @@ input, textarea, select { font: inherit; color: inherit; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 
-/* emoji pips: the emoji on a soft circle of the pip's colour */
+/* emoji pips: a pip wearing its emoji shows just the emoji */
 .pip .emo { font: 1.18px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-.pip .tint { fill: var(--c); fill-opacity: 0.3; stroke: var(--c); stroke-width: 1.4px; vector-effect: non-scaling-stroke; }
 .pip .hit { fill: transparent; }
 .pip image.noto { pointer-events: none; }
-.pip .ring.inner { fill: var(--c); fill-opacity: 0.04; stroke-dasharray: 0 5; stroke-linecap: round; stroke-width: 2.4px; }
-.pip.mix.thinking > .body > .ring.inner { fill-opacity: 0.12; }
 .pip.happy image.noto { animation: hop 0.5s var(--spring); transform-box: fill-box; transform-origin: center; }
-.pip .rim-emo { font: 0.34px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .pip .rim-bg { fill: var(--paper); stroke: var(--c); stroke-width: 1.4px; vector-effect: non-scaling-stroke; }
 .pip .badge-bg { fill: var(--paper); stroke: var(--line); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .pip .badge { font: 0.26px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; }

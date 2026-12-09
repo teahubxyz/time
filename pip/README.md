@@ -60,9 +60,11 @@ While pip thinks, the pips on every picture of it act it out: thinking pips bob 
 weight, skipped ones grey out, finished ones hop. Each reply shows which pips spoke (with the router's weights) and opens
 to every draft, each with what it cost.
 
-A pip is a dot, like the pips on a die: each one a coloured dot, set inside its parent where a die would put its pips
-(one to seven; eight go on a ring). Mixes inside are a dotted line in their colour; the root is the dot. `pip.moe/` is the
-landing page and the chat lives at `/chat`; the header avatars are flip cards (the dot on the front, its pips on the back).
+A pip is a dot, like the pips on a die, and the shape is dice all the way down (`die()` in pip.js): the root is a die
+face, its pips sit where a die puts them (one to six as on a die, seven and eight filling the grid), and a pip with pips
+of its own is a smaller die in that spot, its pips placed the same way. A shared pip shows up under each parent.
+`pip.moe/` is the landing page and the chat lives at `/chat`; the header avatars are flip cards (the dot on the front,
+its die on the back).
 
 An emoji-named pip can wear its emoji instead (the emoji row in the inspector): bare [Noto emoji](https://github.com/googlefonts/noto-emoji)
 (Apache 2.0), still at rest and [animated](https://googlefonts.github.io/noto-emoji-animation/) (CC BY 4.0) while it works.

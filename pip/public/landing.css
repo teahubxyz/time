@@ -73,7 +73,7 @@ body.landing { overflow: auto; overflow-x: hidden; background: var(--paper); }
 
 .feats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 32px; margin-top: 14px; }
 .feat { display: flex; flex-direction: column; gap: 6px; }
-.feat .die { width: 44px; height: 44px; margin-bottom: 4px; }
+.feat .ficon { width: 44px; height: 44px; margin-bottom: 4px; }
 .feat b { font: 700 18px/1.25 var(--ui); letter-spacing: -0.015em; }
 .feat p { margin: 0; font-size: 15.5px; color: var(--dim); }
 

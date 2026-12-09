@@ -1,7 +1,7 @@
 // pip.js: the pure part of pip, shared by the page, the Worker's tests and nothing else (no DOM, no network).
 //   the shape of a pip   normalize(), defaults, limits
 //   its notation         parse("pip(b(c, d), e(c, f))", old) and print(tree)
-//   its picture          layout(tree, root): circles inside circles, one node per place a pip appears
+//   its picture          die(tree, root): dice all the way down, one node per place a pip appears
 //   its share links      encodeShare(tree) / decodeShare(text)
 //   one turn             think(tree, history, {call, onEvent}): the mixture of experts, recursively
 //
@@ -235,145 +235,42 @@ export function print(tree) {
 
 // ---- the picture ----------------------------------------------------------------------------------------------------
 
-/** Where each kid sits inside a unit circle: equal circles on a ring, touching their neighbours and the rim, reading
- *  left to right (two side by side, three as a triangle point up, and so on). */
-export function ring(n) {
-  if (n <= 0) return [];
-  if (n === 1) return [{ x: 0, y: 0.02, r: 0.6 }];
-  const s = Math.sin(Math.PI / n);
-  const raw = s / (1 + s);
-  const r = raw * 0.86, d = (1 - raw) * 0.97;
-  const base = n === 2 ? Math.PI : -Math.PI / 2;
-  return Array.from({ length: n }, (_, i) => {
-    const a = base + (i * 2 * Math.PI) / n;
-    return { x: d * Math.cos(a), y: d * Math.sin(a), r };
-  });
-}
+/** Where a die puts its pips, on its 3×3 grid (-1, 0, 1 across and down), read left to right, top to bottom. */
+export const DIE = {
+  1: [[0, 0]],
+  2: [[-1, -1], [1, 1]],
+  3: [[-1, -1], [0, 0], [1, 1]],
+  4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+  5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
+  6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
+  7: [[-1, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [1, 1]],
+  8: [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]],
+};
 
-/** Where each kid sits inside a unit circle: where the pips sit on a die. One in the middle; two and three on the diagonal;
- *  four in the corners; five with one in the middle; six in two columns; seven as six around one. Eight go on a ring.
- *  Read in order: left to right, top to bottom. */
-export function dice(n) {
-  const S = 1 / 3, q = 0.4714, f = 0.4142, c6 = 0.309;
-  const faces = {
-    1: [[0, 0, 0.62]],
-    2: [[-0.3536, -0.3536, 0.5], [0.3536, 0.3536, 0.5]],
-    3: [[-q, -q, S], [0, 0, S], [q, q, S]],
-    4: [[-f, -f, f], [f, -f, f], [-f, f, f], [f, f, f]],
-    5: [[-q, -q, S], [q, -q, S], [0, 0, S], [-q, q, S], [q, q, S]],
-    6: [[-c6, -2 * c6, c6], [c6, -2 * c6, c6], [-c6, 0, c6], [c6, 0, c6], [-c6, 2 * c6, c6], [c6, 2 * c6, c6]],
-    7: [[0, 0, S], ...Array.from({ length: 6 }, (_, i) => { const a = -Math.PI / 2 + (i * Math.PI) / 3; return [(2 / 3) * Math.cos(a), (2 / 3) * Math.sin(a), S]; })],
-  };
-  if (!faces[n]) return ring(n);
-  // a little air between them and the rim, like the ring has
-  return faces[n].map(([x, y, r]) => ({ x: x * 0.97, y: y * 0.97, r: r * (n === 1 ? 1 : 0.86) }));
-}
+// How big, in grid cells, a pip (radius) or a smaller die (half-side) is on a face with n pips: fewer pips, more room.
+const PIP = [0, 0.5, 0.36, 0.34, 0.34, 0.32, 0.31, 0.3, 0.3];
+const FACE = [0, 0.9, 0.56, 0.47, 0.56, 0.46, 0.46, 0.44, 0.44];
 
-/** The shape as a die face: `root` is the face; the pips inside it sit where a die puts its pips; the pips inside those hang
- *  off them on lines, each drawn once (a shared pip gets a line from every pip it's in). Sizes shrink a step per level and
- *  the dots are packed so none overlap (placed one by one where there's most room, then relaxed). Deterministic.
- *  Returns { nodes: [{ name, key, x, y, r, depth, mix, parents }], edges: [{ from, to }] } in a box from -1 to 1, the face
- *  being the first node (radius `R`). `depth` stops it that many levels down. */
-export function graph(tree, root = tree.root, { R = 0.94, depth = Infinity } = {}) {
-  const pips = tree.pips;
-  if (!pips[root]) return { nodes: [], edges: [] };
-  // who's in view, how deep (the shallowest way down), and by which path
-  const level = new Map([[root, 0]]), key = new Map([[root, root]]), parents = new Map(), order = [root];
-  for (let i = 0; i < order.length; i++) {
-    const n = order[i];
-    if (level.get(n) >= depth) continue;
-    for (const k of kidsOf(pips, n)) {
-      if (!level.has(k)) { level.set(k, level.get(n) + 1); key.set(k, key.get(n) + "/" + k); order.push(k); }
-      if (k !== root) { if (!parents.has(k)) parents.set(k, []); parents.get(k).push(n); }
-    }
-  }
-  const top = kidsOf(pips, root).filter((k) => level.get(k) === 1);
-  const deeper = order.some((n) => level.get(n) >= 2);
-  const face = { name: root, key: root, x: 0, y: 0, r: R, depth: 0, mix: top.length > 0, parents: [] };
-  const nodes = [face], at = new Map([[root, face]]);
-  // the first pips sit like a die's; with more below them they draw in to leave room
-  const pull = deeper ? 0.7 : 1;
-  dice(top.length).forEach((c, i) => {
-    const n = { name: top[i], key: key.get(top[i]), x: c.x * R * pull, y: c.y * R * pull, r: c.r * R * (deeper ? 0.5 : 1), depth: 1, ax: 0, ay: 0 };
-    n.ax = n.x; n.ay = n.y;
-    nodes.push(n); at.set(n.name, n);
-  });
-  const rim = R * 0.96, gap = R * 0.05;
-  const room = (x, y, r, skip) => {
-    let c = rim - Math.hypot(x, y) - r;
-    for (const m of nodes) if (m !== face && m !== skip) c = Math.min(c, Math.hypot(x - m.x, y - m.y) - r - m.r - gap);
-    return c;
-  };
-  // everyone else, in order: near their parents, where there's most room
-  for (const name of order) {
-    if (at.has(name)) continue;
-    const ps = (parents.get(name) || []).map((p) => at.get(p)).filter(Boolean);
-    if (!ps.length) continue;
-    const big = Math.min(...ps.map((p) => p.r));
-    const r = Math.max(R * 0.035, big * 0.64);
-    const cx = ps.reduce((a, p) => a + p.x, 0) / ps.length, cy = ps.reduce((a, p) => a + p.y, 0) / ps.length;
-    let best = null;
-    const tries = ps.length > 1 ? [0, 0.12, 0.24].map((d) => [d * R, 16]) : [[big + r + gap * 4, 24], [big + r + gap * 6, 24]];
-    for (const [d, steps] of tries) for (let i = 0; i < (d ? steps : 1); i++) {
-      const a = (i / steps) * 2 * Math.PI + 0.3;
-      const x = cx + d * Math.cos(a), y = cy + d * Math.sin(a);
-      const c = room(x, y, r);
-      if (!best || c > best.c + 1e-9) best = { x, y, c };
-    }
-    const n = { name, key: key.get(name), x: best.x, y: best.y, r, depth: level.get(name) };
-    nodes.push(n); at.set(name, n);
-  }
-  // relax: nothing overlaps, lines stay short, the first pips stay near their spots, all inside the face
-  const edges = [];
-  for (const n of nodes) if (n !== face) for (const p of parents.get(n.name) || []) if (p !== root && at.has(p)) edges.push({ from: p, to: n.name });
-  for (let it = 0; it < (deeper ? 220 : 0); it++) {   // a plain die face is already packed
-    for (let i = 1; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
-      const a = nodes[i], b = nodes[j];
-      let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-      const want = a.r + b.r + gap * 1.8;
-      if (d >= want) continue;
-      if (d < 1e-6) { dx = Math.cos(i + j); dy = Math.sin(i + j); d = 1; }
-      const push = (want - d) / 2, ux = dx / d, uy = dy / d;
-      const wa = a.depth === 1 ? 0.35 : 1, wb = b.depth === 1 ? 0.35 : 1;
-      a.x -= ux * push * wa; a.y -= uy * push * wa; b.x += ux * push * wb; b.y += uy * push * wb;
-    }
-    for (const e of edges) {
-      const a = at.get(e.from), b = at.get(e.to);
-      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6;
-      const want = a.r + b.r + gap * 4.5;
-      if (d <= want) continue;
-      const k = (d - want) * 0.08;
-      b.x -= (dx / d) * k; b.y -= (dy / d) * k;
-      if (a.depth > 1) { a.x += (dx / d) * k * 0.5; a.y += (dy / d) * k * 0.5; }
-    }
-    for (const n of nodes) {
-      if (n === face) continue;
-      if (n.depth === 1) { n.x += (n.ax - n.x) * 0.06; n.y += (n.ay - n.y) * 0.06; }
-      const d = Math.hypot(n.x, n.y), lim = rim - n.r;
-      if (d > lim) { n.x *= lim / d; n.y *= lim / d; }
-    }
-  }
-  // fill the face: grow (or shrink) everything about the middle so the outermost pip comes near the rim
-  if (deeper) {
-    const reach = Math.max(...nodes.slice(1).map((n) => Math.hypot(n.x, n.y) + n.r));
-    const f = Math.min(1.5, (rim * 0.94) / reach);
-    for (const n of nodes.slice(1)) { n.x *= f; n.y *= f; n.r *= f; }
-  }
-  for (const n of nodes) { n.mix = kidsOf(pips, n.name).length > 0 && n.depth < depth; n.parents = parents.get(n.name) || []; delete n.ax; delete n.ay; }
-  return { nodes, edges };
-}
-
-/** Every place a pip appears under `root`, outermost first: {key (its path), name, x, y, r, depth, parent, mix}.
- *  Coordinates are in a box from -1 to 1 with the root at radius `R`. Tiny circles (r < `min`) are left out. */
-export function layout(tree, root = tree.root, { R = 0.94, min = 0.012 } = {}) {
+/** The shape as dice, all the way down: `root` is a die face, its pips sit where a die puts them, and a pip with pips of
+ *  its own is a smaller die face in that spot, with its pips placed the same way. A pip in two places shows up in both.
+ *  Returns, outermost first, { key (its path), name, x, y, h, depth, parent, face, mix }: a face is a square of half-side
+ *  `h`, a pip a dot of radius `h`, in a box from -1 to 1. `depth` stops it that many levels down (a mix there is a pip). */
+export function die(tree, root = tree.root, { S = 0.94, depth = Infinity, min = 0 } = {}) {
   const out = [];
-  const go = (name, x, y, r, depth, path, parent) => {
-    if (r < min) return;
-    const kids = kidsOf(tree.pips, name);
-    out.push({ key: path, name, x, y, r, depth, parent, mix: kids.length > 0 });
-    dice(kids.length).forEach((c, i) => go(kids[i], x + c.x * r, y + c.y * r, c.r * r, depth + 1, path + "/" + kids[i], name));
+  const go = (name, x, y, h, d, path, parent, face) => {
+    if (h < min) return;
+    const kids = kidsOf(tree.pips, name).slice(0, 8);
+    out.push({ key: path, name, x, y, h, depth: d, parent, face, mix: kids.length > 0 });
+    if (!face) return;
+    const pad = h * 0.14, cell = (2 * h - 2 * pad) / 3, n = kids.length;
+    kids.forEach((k, i) => {
+      const [gx, gy] = DIE[n][i];
+      const sub = kidsOf(tree.pips, k).length > 0 && d + 1 < depth;
+      const kh = cell * (sub ? FACE[n] : PIP[n]);
+      go(k, x + gx * cell, y + gy * cell, kh, d + 1, path + "/" + k, name, sub);
+    });
   };
-  if (tree.pips[root]) go(root, 0, 0, R, 0, root, null);
+  if (tree.pips[root]) go(root, 0, 0, S, 0, root, null, kidsOf(tree.pips, root).length > 0 && depth > 0);
   return out;
 }
 

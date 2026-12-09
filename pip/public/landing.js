@@ -1,7 +1,7 @@
 // pip.moe: the landing page. A pip is a dot, like the pips on a die: everything here is drawn in dots (dot.js), and the
 // big one at the top plays out a turn. If you've been here before, it's your pip.
 import { STARTER, TEMPLATES, normalize, print, called } from "./pip.js";
-import { drawDot, flipCard, linkStates } from "./dot.js";
+import { drawDot, flipCard } from "./dot.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -56,11 +56,9 @@ function mark(name, cls, on, w) {
     g.classList.toggle(cls, on);
     if (cls === "chosen") on ? g.style.setProperty("--w", String(w ?? 1)) : g.style.removeProperty("--w");
   }
-  linkStates(herodot().parentNode);
 }
 function clear() {
   for (const g of $$(".pip", herodot())) { g.classList.remove("thinking", "chosen", "skipped", "happy"); g.style.removeProperty("--w"); }
-  linkStates(herodot().parentNode);
 }
 /** Who speaks this time: each mix picks its k best (here, a rotating few) and the picked mixes do the same inside. */
 function picks(t, round) {
@@ -173,7 +171,7 @@ function cards() {
 
 /** Each thing a pip can do gets a die face: one pip for the first, six for the last. */
 function feats() {
-  $("#feats").innerHTML = FEATS.map(([h, p], i) => `<div class="feat"><svg class="dot die" id="die-${i}" aria-hidden="true"></svg><b>${esc(h)}</b><p>${esc(p)}</p></div>`).join("");
+  $("#feats").innerHTML = FEATS.map(([h, p], i) => `<div class="feat"><svg class="dot ficon" id="die-${i}" aria-hidden="true"></svg><b>${esc(h)}</b><p>${esc(p)}</p></div>`).join("");
   FEATS.forEach((_, i) => {
     const kids = Array.from({ length: i + 1 }, (_, j) => `p${j}`);
     const pips = { face: { color: "#b388ff", kids } };
