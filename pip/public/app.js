@@ -1,9 +1,9 @@
 // pip.moe: the page. The pure parts (shape, notation, layout, one turn of thinking) live in pip.js.
 import {
-  STARTER, PALETTE, LIMITS, MODEL, normalize, parse, print, die, parentsOf, dfsOrder, nextColor, nextName,
+  STARTER, PALETTE, LIMITS, MODEL, normalize, parse, print, rows, parentsOf, dfsOrder, nextColor, nextName,
   encodeShare, decodeShare, think, demoReply, seeded, stripThink, isName, isEmoji, showsEmoji, called, NEW_PIPS, TEMPLATES,
 } from "./pip.js";
-import { drawDot, flipCard, noAnim, luminance, KIND_ICON } from "./dot.js";
+import { drawDot, flipCard, linkStates, seqOf, noAnim, luminance, KIND_ICON } from "./dot.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -113,6 +113,7 @@ const S = {
   viewingShared: false,
   path: [],              // tree root ... the pip you're looking inside
   sel: null, selKey: null,
+  fold: new Set(),       // rows of the list that are folded shut, by key
   chats: [],
   cur: "",
   cfg: { provider: "venice", key: "", base: "", model: "", ...store.get("pip.cfg", {}) },
@@ -188,7 +189,6 @@ function applyLive() {
     g.classList.toggle("oops", L.state === "error");
     g.classList.toggle("chosen", L.w != null && L.state !== "skipped");
     if (L.w != null) g.style.setProperty("--w", L.w.toFixed(3)); else g.style.removeProperty("--w");
-    g.classList.toggle("sel", g.dataset.name === S.sel && !!g.closest("#dot"));
     const busy = L.state === "thinking" || L.state === "looking";
     for (const img of g.querySelectorAll(":scope > .body > image.noto, :scope > image.noto")) {
       const seq = img.dataset.seq;
@@ -196,9 +196,19 @@ function applyLive() {
       if (img.getAttribute("href") !== want) img.setAttribute("href", want);
     }
   }
-  for (const c of $$("#chips .chip")) {
-    c.classList.toggle("thinking", (S.live[c.dataset.name] || {}).state === "thinking");
-    c.setAttribute("aria-pressed", String(c.dataset.name === S.sel));
+  linkStates();
+  for (const r of $$("#rails .rrow")) {
+    const L = S.live[r.dataset.name] || {};
+    r.classList.toggle("thinking", L.state === "thinking" || L.state === "looking");
+    r.classList.toggle("happy", L.state === "done");
+    r.classList.toggle("skipped", L.state === "skipped");
+    r.classList.toggle("oops", L.state === "error");
+    const picked = L.w != null && L.state !== "skipped";
+    r.classList.toggle("chosen", picked);
+    $(".rbar i", r).style.width = picked ? `${Math.round(Math.max(0.08, Math.min(1, L.w)) * 100)}%` : "0";
+    const on = S.selKey ? r.dataset.key === S.selKey : r.dataset.name === S.sel && !r.classList.contains("alias");
+    r.classList.toggle("sel", on);
+    r.setAttribute("aria-selected", String(on));
   }
   for (const d of $$(".dot")) d.classList.toggle("idle", !S.busy);
   for (const img of $$(".ava.live .front img.emo-img")) {
@@ -221,8 +231,6 @@ function fixPath() {
 function renderAll() {
   applyAccent();
   renderDots();
-  renderCrumbs();
-  renderChips();
   renderTemplates();
   renderNotation();
   renderInspector();
@@ -247,26 +255,55 @@ function applyAccent() {
 }
 
 function renderDots() {
-  const big = $("#dot");
-  drawDot(big, S.tree, viewRoot(), { px: big.clientWidth || 320, labels: true, caps: capsFor(S.tree), head: true });
+  renderRails();
   flipCard($("#ava"), S.tree, S.tree.root, { px: 40 });
   flipCard($("#sideAva"), S.tree, S.tree.root, { px: 32 });
   const hero = $("#hero");
-  if (hero) drawDot(hero, S.tree, S.tree.root, { px: hero.clientWidth || 200, head: true });
+  if (hero) drawDot(hero, S.tree, S.tree.root, { px: hero.clientWidth || 200 });
   applyLive();
 }
 
-function renderCrumbs() {
-  $("#crumbs").innerHTML = S.path.map((n, i) => `${i ? '<span class="sep">›</span>' : ""}<button data-depth="${i}" style="--c:${S.tree.pips[n].color}"><i></i>${esc(n)}</button>`).join("");
-}
-
-function renderChips() {
-  const parents = parentsOf(S.tree);
-  $("#chips").innerHTML = dfsOrder(S.tree).map((n) => {
-    const c = (parents[n] || []).length;
-    return `<button class="chip" role="listitem" data-name="${esc(n)}" style="--c:${S.tree.pips[n].color}" aria-pressed="${n === S.sel}" title="${c > 1 ? `inside ${parents[n].join(" and ")}` : ""}"><i></i>${esc(n)}${c > 1 ? `<sup>×${c}</sup>` : ""}</button>`;
+/** Your pip as a list on rails: a row for every place a pip appears, the pips inside it indented under it. The row says
+ *  what the pip is (how many it picks, or its model and senses), and while pip thinks, how much weight it got. */
+function renderRails() {
+  const caps = capsFor(S.tree);
+  $("#rails").innerHTML = rows(S.tree, S.tree.root, { folded: S.fold }).map((r) => {
+    const p = S.tree.pips[r.name];
+    const guides = r.depth ? r.guides.map((on) => `<span class="rg${on ? " on" : ""}"></span>`).join("") + `<span class="rg elbow${r.last ? " last" : ""}"></span>` : "";
+    let meta = "";
+    if (r.alias) meta = "same pip";
+    else if (r.mix) meta = p.k >= r.kids ? `all ${r.kids} speak` : `picks ${p.k} of ${r.kids}`;
+    else {
+      const c = caps(r.name), info = infoOf(p.model);
+      meta = [c.makes ? KIND_ICON[c.makes] : "", c.sees ? "👁️" : "", c.web && p.web ? "🌐" : "", info ? info.name : p.model ? p.model.split("/").pop() : ""].filter(Boolean).join(" ");
+    }
+    const face = showsEmoji(S.tree, r.name)
+      ? `<img class="rdot emo" src="/emoji/${seqOf(r.name)}.png" alt="" draggable="false">`
+      : `<i class="rdot"></i>`;
+    const open = !S.fold.has(r.key);
+    return `<div class="rrow${r.mix ? " mix" : ""}${r.alias ? " alias" : ""}" role="treeitem" aria-level="${r.depth + 1}" ${r.mix && !r.alias ? `aria-expanded="${open}"` : ""} data-name="${esc(r.name)}" data-key="${esc(r.key)}" style="--c:${p.color}" ${r.depth ? 'draggable="true"' : ""} title="${esc(called(r.name))}${r.alias ? ", also inside another pip" : ""}">${guides}${face}<span class="rname">${esc(isEmoji(r.name) && showsEmoji(S.tree, r.name) ? (p.persona || "").split(/[.;,:\n]/)[0].slice(0, 28) || r.name : r.name)}</span><span class="rmeta">${esc(meta)}</span><span class="rbar"><i></i></span>${r.mix && !r.alias ? `<button class="rbtn rfold" data-fold aria-label="${open ? "Fold" : "Unfold"} ${esc(called(r.name))}">${open ? "▾" : "▸"}</button>` : `<span class="rbtn"></span>`}${r.alias ? `<span class="rbtn"></span>` : `<button class="rbtn radd" data-add aria-label="New pip inside ${esc(called(r.name))}" title="New pip inside">+</button>`}</div>`;
   }).join("");
-  applyLive();
+}
+
+/** A new pip inside `name`, selected and ready to describe. */
+function addInside(name) {
+  const t = clone();
+  const kid = nextName(t);
+  t.pips[kid] = { color: nextColor(t), persona: "", kids: [] };
+  t.pips[name].kids.push(kid);
+  S.fold.forEach((k) => { if (k.split("/").pop() === name) S.fold.delete(k); });
+  if (commit(t)) { select(kid); setTimeout(() => $("#iPersona") && $("#iPersona").focus(), 30); }
+}
+
+/** Move the pip at `fromKey` (its path) out of the parent it was dragged from and into `to`. */
+function movePip(fromKey, to) {
+  const path = fromKey.split("/"), name = path.at(-1), from = path.at(-2);
+  if (!from || to === name || to === from || !S.tree.pips[to]) return;
+  if (wouldLoop(to, name)) return toast(`${called(to)} is inside ${called(name)}, so that would make a loop.`);
+  const t = clone();
+  t.pips[from].kids = t.pips[from].kids.filter((k) => k !== name);
+  if (!t.pips[to].kids.includes(name)) t.pips[to].kids.push(name);
+  if (commit(t)) select(name);
 }
 
 function renderTemplates() {
@@ -329,25 +366,9 @@ const showCosts = () => S.cfg.costs !== "overview";
 
 function select(name, key) {
   S.sel = name && S.tree.pips[name] ? name : null;
-  S.selKey = S.sel ? key || (die(S.tree, viewRoot()).find((n) => n.name === S.sel) || {}).key || null : null;
+  S.selKey = S.sel ? key || (rows(S.tree).find((n) => n.name === S.sel) || {}).key || null : null;
   applyLive();
   renderInspector();
-}
-
-function dive(name, key) {
-  if (!S.tree.pips[name] || !S.tree.pips[name].kids.length) return;
-  S.path = key ? [...S.path.slice(0, -1), ...key.split("/")] : [...S.path, name];
-  fixPath();
-  S.sel = viewRoot(); S.selKey = viewRoot();
-  renderDots(); renderCrumbs(); renderInspector();
-}
-
-function up() {
-  if (S.path.length < 2) return;
-  const was = S.path.pop();
-  S.sel = was; S.selKey = null;
-  select(was);
-  renderDots(); renderCrumbs();
 }
 
 function commit(next) {
@@ -436,7 +457,6 @@ function renderInspector() {
       ${n ? "" : `<p class="hint">Put pips inside ${esc(name)} to make it a mix.</p>`}
     </div>
     <div class="row">
-      ${mix && name !== viewRoot() ? `<button class="btn small" id="dive">look inside</button>` : ""}
       ${name !== S.tree.root ? `<button class="btn small danger" id="delPip">remove ${esc(name)}</button>` : ""}
     </div>`;
   const face = { v: 1, root: name, pips: { [name]: { ...p, kids: [] } } };
@@ -453,47 +473,40 @@ function editPip(name, fn, { redraw = true } = {}) {
 }
 
 function bindStudio() {
-  const dot = $("#dot");
-  dot.addEventListener("click", (e) => {
-    const g = e.target.closest(".pip");
-    select(g ? g.dataset.name : null, g ? g.dataset.key : null);
+  const rails = $("#rails");
+  rails.addEventListener("click", (e) => {
+    const r = e.target.closest(".rrow");
+    if (!r) return;
+    if (e.target.closest("[data-fold]")) { S.fold.has(r.dataset.key) ? S.fold.delete(r.dataset.key) : S.fold.add(r.dataset.key); renderRails(); applyLive(); return; }
+    if (e.target.closest("[data-add]")) return addInside(r.dataset.name);
+    select(r.dataset.name, r.dataset.key);
   });
-  dot.addEventListener("dblclick", (e) => {
-    const g = e.target.closest(".pip");
-    if (g && g.classList.contains("mix") && !g.classList.contains("root")) dive(g.dataset.name, g.dataset.key);
-  });
-  dot.addEventListener("keydown", (e) => {
-    const nodes = die(S.tree, viewRoot());
-    const cur = nodes.find((n) => n.key === S.selKey) || nodes[0];
-    const parentKey = (k) => k.slice(0, k.lastIndexOf("/"));
+  rails.addEventListener("keydown", (e) => {
+    const list = rows(S.tree, S.tree.root, { folded: S.fold });
+    const i = Math.max(0, list.findIndex((n) => n.key === S.selKey));
+    const cur = list[i];
     let next = null;
-    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-      const sibs = nodes.filter((n) => n.depth === cur.depth && parentKey(n.key) === parentKey(cur.key));
-      const i = sibs.indexOf(cur);
-      next = sibs[(i + (e.key === "ArrowRight" ? 1 : sibs.length - 1)) % sibs.length];
-    } else if (e.key === "ArrowDown") next = nodes.find((n) => n.depth === cur.depth + 1 && parentKey(n.key) === cur.key);
-    else if (e.key === "ArrowUp") next = nodes.find((n) => n.key === parentKey(cur.key));
-    else if (e.key === "Enter") { e.preventDefault(); if (cur.mix && cur.depth > 0) dive(cur.name, cur.key); return; }
-    else if (e.key === "Backspace" || (e.key === "Escape" && S.path.length > 1)) { e.preventDefault(); e.stopPropagation(); up(); return; }
+    if (e.key === "ArrowDown") next = list[Math.min(list.length - 1, i + 1)];
+    else if (e.key === "ArrowUp") next = list[Math.max(0, i - 1)];
+    else if (e.key === "ArrowLeft") {
+      if (cur.mix && !cur.alias && !S.fold.has(cur.key)) { S.fold.add(cur.key); renderRails(); applyLive(); }
+      else next = list.find((n) => n.key === cur.key.slice(0, cur.key.lastIndexOf("/")));
+    } else if (e.key === "ArrowRight") { if (S.fold.delete(cur.key)) { renderRails(); applyLive(); } else if (cur.mix && !cur.alias) next = list[i + 1]; }
     else return;
     e.preventDefault();
-    if (next) select(next.name, next.key);
+    if (next) { select(next.name, next.key); const el = $(`.rrow[data-key="${CSS.escape(next.key)}"]`, rails); if (el) el.scrollIntoView({ block: "nearest" }); }
   });
-  $("#crumbs").addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-depth]");
-    if (!b) return;
-    const was = S.path[+b.dataset.depth + 1];
-    S.path = S.path.slice(0, +b.dataset.depth + 1);
-    select(was || viewRoot());
-    renderDots(); renderCrumbs();
+  // drag a row onto another to put that pip inside it
+  let dragging = null;
+  rails.addEventListener("dragstart", (e) => { const r = e.target.closest(".rrow"); if (!r) return; dragging = r.dataset.key; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.dataset.name); r.classList.add("dragging"); });
+  rails.addEventListener("dragend", () => { dragging = null; for (const r of $$(".rrow.dragging, .rrow.drop", rails)) r.classList.remove("dragging", "drop"); });
+  rails.addEventListener("dragover", (e) => {
+    const r = e.target.closest(".rrow");
+    for (const o of $$(".rrow.drop", rails)) if (o !== r) o.classList.remove("drop");
+    if (!r || !dragging || r.dataset.key === dragging) return;
+    e.preventDefault(); r.classList.add("drop");
   });
-  $("#chips").addEventListener("click", (e) => {
-    const b = e.target.closest(".chip");
-    if (!b) return;
-    const name = b.dataset.name;
-    if (!die(S.tree, viewRoot()).some((n) => n.name === name)) { S.path = [S.tree.root]; renderDots(); renderCrumbs(); }
-    select(name);
-  });
+  rails.addEventListener("drop", (e) => { const r = e.target.closest(".rrow"); if (!r || !dragging) return; e.preventDefault(); movePip(dragging, r.dataset.name); });
   const notation = $("#notation");
   const applyNotation = () => {
     if (notation.value.trim() === print(S.tree)) { $("#notationErr").hidden = true; return; }
@@ -548,13 +561,7 @@ function bindStudio() {
     else if (b.dataset.merge) editPip(name, (p) => (p.merge = b.dataset.merge));
     else if (b.dataset.drop) editPip(name, (p) => (p.kids = p.kids.filter((k) => k !== b.dataset.drop)));
     else if (b.dataset.goto) select(b.dataset.goto);
-    else if (b.id === "addNew") {
-      const t = clone();
-      const kid = nextName(t);
-      t.pips[kid] = { color: nextColor(t), persona: "", kids: [] };
-      t.pips[name].kids.push(kid);
-      if (commit(t)) { select(kid); setTimeout(() => $("#iPersona") && $("#iPersona").focus(), 30); }
-    } else if (b.id === "dive") dive(name, S.selKey);
+    else if (b.id === "addNew") addInside(name);
     else if (b.id === "delPip") {
       const t = clone();
       const parents = parentsOf(t)[name] || [];
@@ -593,7 +600,7 @@ function setColor(name, color, full = false) {
   cancelAnimationFrame(colorRaf);
   colorRaf = requestAnimationFrame(() => {
     applyAccent();
-    renderDots(); renderChips(); renderCrumbs(); renderThreads();
+    renderDots(); renderThreads();
     if (full) renderInspector();
     else drawDot($("#inspFace"), { v: 1, root: name, pips: { [name]: { ...S.tree.pips[name], kids: [] } } }, name, { px: 34 });
     for (const s of $$(".swatch[data-color]")) s.setAttribute("aria-checked", String(s.dataset.color === S.tree.pips[name].color));
@@ -611,7 +618,7 @@ function go(view) {
   $("#panel-chats").hidden = app.dataset.panel !== "chats";
   $("#panel-usage").hidden = app.dataset.panel !== "usage";
   for (const t of $$(".tabs [role=tab]")) t.setAttribute("aria-selected", String(narrow() ? t.dataset.go === view : t.dataset.go === app.dataset.panel));
-  if (view === "pip") setTimeout(() => { renderDots(); $("#dot").focus({ preventScroll: true }); }, 30);
+  if (view === "pip") setTimeout(() => { renderDots(); $("#rails").focus({ preventScroll: true }); }, 30);
   if (view === "chats") renderThreads();
   if (view === "usage") renderUsage();
   if (view === "chat") { scrollDown(true); if (!coarse) $("#input").focus({ preventScroll: true }); }
@@ -712,7 +719,7 @@ function renderChat() {
       ${hasKey() ? "" : `<div class="keynote">Demo mode: the pips light up, the words are placeholders. <button data-open="settings">Add a key</button></div>`}
     </div>`;
     const hero = $("#hero");
-    drawDot(hero, S.tree, S.tree.root, { px: hero.clientWidth || 200, head: true });
+    drawDot(hero, S.tree, S.tree.root, { px: hero.clientWidth || 200 });
     applyLive();
     return;
   }

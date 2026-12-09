@@ -1,7 +1,8 @@
 // pip.js: the pure part of pip, shared by the page, the Worker's tests and nothing else (no DOM, no network).
 //   the shape of a pip   normalize(), defaults, limits
 //   its notation         parse("pip(b(c, d), e(c, f))", old) and print(tree)
-//   its picture          die(tree, root): dice all the way down, one node per place a pip appears
+//   its picture          rows(tree): the shape as a list, one row per place a pip appears
+//                        glyph(tree): the shape as a small tree, every pip one dot, drawn once
 //   its share links      encodeShare(tree) / decodeShare(text)
 //   one turn             think(tree, history, {call, onEvent}): the mixture of experts, recursively
 //
@@ -235,43 +236,64 @@ export function print(tree) {
 
 // ---- the picture ----------------------------------------------------------------------------------------------------
 
-/** Where a die puts its pips, on its 3×3 grid (-1, 0, 1 across and down), read left to right, top to bottom. */
-export const DIE = {
-  1: [[0, 0]],
-  2: [[-1, -1], [1, 1]],
-  3: [[-1, -1], [0, 0], [1, 1]],
-  4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
-  5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
-  6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
-  7: [[-1, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [1, 1]],
-  8: [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]],
-};
-
-// How big, in grid cells, a pip (radius) or a smaller die (half-side) is on a face with n pips: fewer pips, more room.
-const PIP = [0, 0.5, 0.36, 0.34, 0.34, 0.32, 0.31, 0.3, 0.3];
-const FACE = [0, 0.9, 0.56, 0.47, 0.56, 0.46, 0.46, 0.44, 0.44];
-
-/** The shape as dice, all the way down: `root` is a die face, its pips sit where a die puts them, and a pip with pips of
- *  its own is a smaller die face in that spot, with its pips placed the same way. A pip in two places shows up in both.
- *  Returns, outermost first, { key (its path), name, x, y, h, depth, parent, face, mix }: a face is a square of half-side
- *  `h`, a pip a dot of radius `h`, in a box from -1 to 1. `depth` stops it that many levels down (a mix there is a pip). */
-export function die(tree, root = tree.root, { S = 0.94, depth = Infinity, min = 0 } = {}) {
-  const out = [];
-  const go = (name, x, y, h, d, path, parent, face) => {
-    if (h < min) return;
-    const kids = kidsOf(tree.pips, name).slice(0, 8);
-    out.push({ key: path, name, x, y, h, depth: d, parent, face, mix: kids.length > 0 });
-    if (!face) return;
-    const pad = h * 0.14, cell = (2 * h - 2 * pad) / 3, n = kids.length;
-    kids.forEach((k, i) => {
-      const [gx, gy] = DIE[n][i];
-      const sub = kidsOf(tree.pips, k).length > 0 && d + 1 < depth;
-      const kh = cell * (sub ? FACE[n] : PIP[n]);
-      go(k, x + gx * cell, y + gy * cell, kh, d + 1, path + "/" + k, name, sub);
-    });
+/** The shape as a list: one row per place a pip appears under `root`, parents before the pips inside them, like an
+ *  outline. Returns { key (its path), name, depth, mix, kids, alias, last, guides }. A pip met a second time is an
+ *  `alias` (the same pip, in another parent) and isn't opened again. `guides[i]` says whether the rail at depth i carries
+ *  on below this row; `last` says this row is the last inside its parent. Rows inside a `folded` key are left out. */
+export function rows(tree, root = tree.root, { folded = null } = {}) {
+  const out = [], seen = new Set();
+  const go = (name, depth, path, guides, last) => {
+    const alias = seen.has(name);
+    seen.add(name);
+    const kids = kidsOf(tree.pips, name);
+    out.push({ key: path, name, depth, mix: kids.length > 0, kids: kids.length, alias, last, guides });
+    if (alias || (folded && folded.has(path))) return;
+    kids.forEach((k, i) => go(k, depth + 1, path + "/" + k, depth ? [...guides, !last] : [], i === kids.length - 1));
   };
-  if (tree.pips[root]) go(root, 0, 0, S, 0, root, null, kidsOf(tree.pips, root).length > 0 && depth > 0);
+  if (tree.pips[root]) go(root, 0, root, [], true);
   return out;
+}
+
+/** The shape as a small tree, the way a game tree or a Dynkin diagram is drawn: every pip one dot, drawn once, joined
+ *  by a line to each pip it sits inside; `root` at the top, each pip one layer below its deepest parent. Returns
+ *  { nodes: [{ name, x, y, r, depth, mix, parents }], edges: [{ from, to }] } in a box from -1 to 1. `depth` stops it
+ *  that many layers down. */
+export function glyph(tree, root = tree.root, { depth = Infinity } = {}) {
+  if (!tree.pips[root]) return { nodes: [], edges: [] };
+  const layer = new Map([[root, 0]]);
+  const sink = (n, d) => { for (const k of kidsOf(tree.pips, n)) if ((layer.get(k) ?? -1) < d + 1) { layer.set(k, d + 1); sink(k, d + 1); } };
+  sink(root, 0);
+  const shown = (n) => layer.get(n) <= depth;
+  const kids = (n) => kidsOf(tree.pips, n).filter(shown);
+  // across: leaves take the next free slot in reading order, a pip with pips sits over the middle of them
+  const x = new Map();
+  let slot = 0;
+  const place = (n) => {
+    if (x.has(n)) return;
+    x.set(n, 0);
+    const ks = kids(n);
+    ks.forEach(place);
+    x.set(n, ks.length ? ks.reduce((a, k) => a + x.get(k), 0) / ks.length : slot++);
+  };
+  place(root);
+  const names = [...x.keys()];
+  const layers = [];
+  for (const n of names) (layers[layer.get(n)] ||= []).push(n);
+  for (const row of layers) {
+    row.sort((a, b) => x.get(a) - x.get(b));
+    for (let i = 1; i < row.length; i++) if (x.get(row[i]) - x.get(row[i - 1]) < 1) x.set(row[i], x.get(row[i - 1]) + 1);
+  }
+  const xs = names.map((n) => x.get(n)), lo = Math.min(...xs), wide = Math.max(...xs) - lo, deep = layers.length - 1;
+  const step = Math.min(0.72, 1.72 / Math.max(wide, deep, 1));
+  const r = names.length === 1 ? 0.5 : Math.min(0.2, step * 0.3);
+  const parents = parentsOf(tree);
+  const nodes = names.sort((a, b) => layer.get(a) - layer.get(b) || x.get(a) - x.get(b)).map((n) => ({
+    name: n, x: (x.get(n) - lo - wide / 2) * step, y: (layer.get(n) - deep / 2) * step, r, depth: layer.get(n),
+    mix: kidsOf(tree.pips, n).length > 0, parents: (parents[n] || []).filter((q) => x.has(q)),
+  }));
+  const edges = [];
+  for (const n of nodes) for (const k of kids(n.name)) edges.push({ from: n.name, to: k });
+  return { nodes, edges };
 }
 
 // ---- share links ----------------------------------------------------------------------------------------------------

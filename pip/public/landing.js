@@ -1,7 +1,7 @@
-// pip.moe: the landing page. A pip is a dot, like the pips on a die: everything here is drawn in dots (dot.js), and the
+// pip.moe: the landing page. A pip is a dot: everything here is drawn in dots joined by lines (dot.js), and the
 // big one at the top plays out a turn. If you've been here before, it's your pip.
-import { STARTER, TEMPLATES, normalize, print, called } from "./pip.js";
-import { drawDot, flipCard } from "./dot.js";
+import { STARTER, TEMPLATES, normalize, parse, print, called } from "./pip.js";
+import { drawDot, flipCard, linkStates } from "./dot.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -38,7 +38,7 @@ const FEATS = [
   ["Share a pip", "A link carries the shape, colours, personas and models. Never your key, never your chats."],
   ["Install it", "Add it to your home screen or dock. It opens offline and keeps everything on your device."],
 ];
-const DIE = ["#ff7eb6", "#5ce1e6", "#ffd166", "#7bd389", "#8ecbff", "#ff9f68"];
+const TINTS = ["#ff7eb6", "#5ce1e6", "#ffd166", "#7bd389", "#8ecbff", "#ff9f68"];
 
 /** The shape written in dots: each pip a dot of its colour, a shared pip the same colour wherever it sits. */
 function dotLine(t, n = t.root) {
@@ -56,9 +56,11 @@ function mark(name, cls, on, w) {
     g.classList.toggle(cls, on);
     if (cls === "chosen") on ? g.style.setProperty("--w", String(w ?? 1)) : g.style.removeProperty("--w");
   }
+  linkStates(herodot().parentNode);
 }
 function clear() {
   for (const g of $$(".pip", herodot())) { g.classList.remove("thinking", "chosen", "skipped", "happy"); g.style.removeProperty("--w"); }
+  linkStates(herodot().parentNode);
 }
 /** Who speaks this time: each mix picks its k best (here, a rotating few) and the picked mixes do the same inside. */
 function picks(t, round) {
@@ -105,7 +107,7 @@ async function play(round = 0) {
   playing = false;
 }
 
-// The card: your pip's dot on the front, the pips inside it on the back. It turns over, plays a turn, and turns back.
+// The card: your pip's dot on the front, its glyph (every pip inside it, as a small tree) on the back. It turns over, plays a turn, and turns back.
 function hero() {
   const card = $("#heroAva");
   flipCard(card, tree, tree.root, { px: 260, depth: Infinity });
@@ -169,14 +171,14 @@ function cards() {
   }
 }
 
-/** Each thing a pip can do gets a die face: one pip for the first, six for the last. */
+/** Each thing a pip can do gets a small glyph of its own: six little shapes, one pip bigger each time. */
+const SHAPES = ["a", "a(b)", "a(b, c)", "a(b(d), c)", "a(b(d, e), c)", "a(b(d, e), c(e, f))"];
 function feats() {
-  $("#feats").innerHTML = FEATS.map(([h, p], i) => `<div class="feat"><svg class="dot ficon" id="die-${i}" aria-hidden="true"></svg><b>${esc(h)}</b><p>${esc(p)}</p></div>`).join("");
+  $("#feats").innerHTML = FEATS.map(([h, p], i) => `<div class="feat"><svg class="dot ficon" id="feat-${i}" aria-hidden="true"></svg><b>${esc(h)}</b><p>${esc(p)}</p></div>`).join("");
   FEATS.forEach((_, i) => {
-    const kids = Array.from({ length: i + 1 }, (_, j) => `p${j}`);
-    const pips = { face: { color: "#b388ff", kids } };
-    kids.forEach((k) => { pips[k] = { color: DIE[i] }; });
-    drawDot($(`#die-${i}`), normalize({ root: "face", pips }), "face", { px: 44 });
+    const t = parse(SHAPES[i]);
+    Object.keys(t.pips).forEach((n, j) => { t.pips[n].color = j ? TINTS[(i + j) % TINTS.length] : "#b388ff"; });
+    drawDot($(`#feat-${i}`), t, t.root, { px: 44 });
   });
 }
 

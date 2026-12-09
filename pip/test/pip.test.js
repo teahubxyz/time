@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  STARTER, normalize, parse, print, die, encodeShare, decodeShare, readWeights, choose, think, parentsOf,
+  STARTER, normalize, parse, print, rows, glyph, encodeShare, decodeShare, readWeights, choose, think, parentsOf,
   dfsOrder, nextName, demoReply, LIMITS, isEmoji, called, withSight,
 } from "../public/pip.js";
 
@@ -264,32 +264,33 @@ test("a pip is a dot; an emoji pip can wear its emoji instead, and share links k
   assert.equal(showsEmoji(word, "pip"), false);
 });
 
-test("dice all the way down: pips sit where a die puts them, and a pip with pips is a smaller die", () => {
+test("rows: the shape as a list, a shared pip opened once and marked the second time", () => {
+  const t = parse("pip(a(x, c(d)), b(c, y))");
+  const r = rows(t);
+  assert.deepEqual(r.map((n) => [n.name, n.depth, n.alias]), [["pip", 0, false], ["a", 1, false], ["x", 2, false], ["c", 2, false], ["d", 3, false], ["b", 1, false], ["c", 2, true], ["y", 2, false]]);
+  assert.equal(r[6].key, "pip/b/c");
+  assert.deepEqual(r.map((n) => n.last), [true, false, false, true, true, true, false, true]);
+  assert.deepEqual(r[4].guides, [true, false], "under a (more to come at depth 1) and c (the last in a)");
+  assert.deepEqual(rows(t, "pip", { folded: new Set(["pip/a"]) }).map((n) => n.name), ["pip", "a", "b", "c", "d", "y"], "folding a hides what's in it; c then opens under b");
+  assert.equal(rows(normalize(STARTER)).filter((n) => n.name === "🦉").length, 2);
+});
+
+test("glyph: every pip one dot, drawn once, a layer below its deepest parent", () => {
   const t = normalize(STARTER);
-  const nodes = die(t);
-  assert.equal(nodes[0].name, "🦄");
-  assert.ok(nodes[0].face);
-  const [art, compass] = [nodes.find((n) => n.key === "🦄/🎨"), nodes.find((n) => n.key === "🦄/🧭")];
-  assert.ok(art.face && compass.face, "the halves are die faces of their own");
-  assert.ok(art.x < 0 && art.y < 0 && compass.x > 0 && compass.y > 0, "two pips sit on the diagonal, like a die's two");
-  assert.equal(nodes.filter((n) => n.name === "🦉").length, 2, "a shared pip shows up in both");
-  for (const n of nodes.slice(1)) {
-    const p = nodes.find((q) => q.key === n.key.slice(0, n.key.lastIndexOf("/")));
-    assert.ok(Math.abs(n.x - p.x) + n.h <= p.h + 1e-9 && Math.abs(n.y - p.y) + n.h <= p.h + 1e-9, `${n.key} sits inside ${p.key}`);
+  const { nodes, edges } = glyph(t);
+  assert.equal(nodes.length, Object.keys(t.pips).length, "the shared pip is one dot");
+  assert.equal(edges.filter((e) => e.to === "🦉").length, 2, "with a line to each parent");
+  const at = Object.fromEntries(nodes.map((n) => [n.name, n]));
+  assert.equal(at["🦄"].depth, 0);
+  for (const e of edges) assert.ok(at[e.to].y > at[e.from].y, `${e.to} sits below ${e.from}`);
+  for (const n of nodes) assert.ok(Math.abs(n.x) + n.r <= 1 && Math.abs(n.y) + n.r <= 1, `${n.name} stays in the box`);
+  for (const sh of ["pip(a, b, c, d, e, f, g, h)", "pip(a(b(c(d(e)))))", "pip(a(x, c(d)), b(c, y), d)", "ceo(cfo(acct, tax), cto(be, fe, ops), cmo(seo, ads), law)"]) {
+    const g = glyph(parse(sh)).nodes;
+    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++)
+      assert.ok(Math.hypot(g[i].x - g[j].x, g[i].y - g[j].y) >= g[i].r + g[j].r, `${sh}: ${g[i].name} and ${g[j].name} don't touch`);
   }
-  for (let k = 1; k <= 8; k++) {
-    const names = Array.from({ length: k }, (_, i) => `p${i}`);
-    const kids = die(parse(`f(${names.join(", ")})`)).slice(1);
-    assert.equal(new Set(kids.map((n) => `${n.x.toFixed(3)},${n.y.toFixed(3)}`)).size, k, `${k}: every pip has its own spot`);
-    // and with every pip a die of its own (the biggest they get), neighbours still don't touch
-    const nest = die(parse(`f(${names.map((n) => `${n}(${n}x)`).join(", ")})`)).filter((n) => n.depth === 1);
-    for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
-      const [a, b] = [nest[i], nest[j]];
-      assert.ok(Math.abs(a.x - b.x) >= a.h + b.h - 1e-9 || Math.abs(a.y - b.y) >= a.h + b.h - 1e-9, `${k}: dice ${i} and ${j} don't overlap`);
-    }
-  }
-  const five = die(parse("f(a, b, c, d, e)"));
-  assert.ok(Math.abs(five[3].x) < 1e-9 && Math.abs(five[3].y) < 1e-9, "five has one in the middle");
-  assert.equal(die(t, "🧭").length, 3, "diving into a pip draws just that pip");
-  assert.deepEqual(die(t, "🦄", { depth: 1 }).map((n) => [n.name, n.face]), [["🦄", true], ["🎨", false], ["🧭", false]], "depth 1: the face and its plain pips");
+  const deep = glyph(parse("pip(a(c(d)), c)")).nodes.find((n) => n.name === "c");
+  assert.equal(deep.depth, 2, "a pip sits below its deepest parent, so lines only go down");
+  assert.deepEqual(glyph(t, "🦄", { depth: 1 }).nodes.map((n) => n.name), ["🦄", "🎨", "🧭"]);
+  assert.equal(glyph(parse("solo")).nodes[0].r, 0.5);
 });

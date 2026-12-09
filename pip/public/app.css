@@ -73,17 +73,42 @@ input, textarea, select { font: inherit; color: inherit; }
 
 /* your pip */
 .crumbrow { display: flex; align-items: center; gap: 8px; }
-.crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; font-size: 14px; }
-.crumbs::-webkit-scrollbar { display: none; }
-.crumbs button { border: 0; background: none; padding: 4px 6px; border-radius: 8px; color: var(--dim); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
-.crumbs button:last-child { color: var(--ink); font-weight: 600; }
-.crumbs button:hover { background: var(--well2); }
-.crumbs .sep { color: var(--dim); }
-.crumbs i, .chip i, .inside-chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; display: inline-block; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
-.stage { display: grid; place-items: center; padding: 2px 0; }
+.chip i, .inside-chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; display: inline-block; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
+.lbl.railhint { flex: 1; min-width: 0; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
+
+/* your pip as a list on rails: one row per pip, the pips inside it indented under it, joined by a rail */
+.rails { display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 6px; outline-offset: 2px; }
+.rrow { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 4px 0 8px; border-radius: 9px; cursor: pointer; position: relative; user-select: none; -webkit-user-select: none; }
+.rrow:hover { background: var(--well); }
+.rrow.sel { background: var(--accent-soft); }
+.rrow.drop { box-shadow: inset 0 0 0 2px var(--c); }
+.rrow.dragging { opacity: 0.4; }
+.rg { flex: none; width: 14px; align-self: stretch; position: relative; margin-right: -2px; }
+.rg.on::before, .rg.elbow::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 0; border-left: 1.5px solid var(--line); }
+.rg.elbow.last::before { bottom: 50%; }
+.rg.elbow::after { content: ""; position: absolute; left: 6px; right: -4px; top: 50%; border-top: 1.5px solid var(--line); }
+.rg.elbow.last::before { border-bottom-left-radius: 6px; }
+.rdot { flex: none; width: 14px; height: 14px; border-radius: 50%; display: block; background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0) 50%), var(--c); transition: transform 300ms var(--spring), opacity 300ms; }
+.rdot.emo { width: 18px; height: 18px; margin: 0 -2px; background: none; border-radius: 0; }
+.rrow.alias .rdot:not(.emo) { background: none; box-shadow: inset 0 0 0 2px var(--c); }
+.rname { font: 600 14px/1.2 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 1.2em; }
+.rrow.alias .rname { font-weight: 500; color: var(--ink2); }
+.rmeta { flex: 1 1 0; min-width: 0; font: 12px/1.2 var(--ui); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rbar { flex: none; width: 44px; height: 6px; border-radius: 3px; background: transparent; overflow: hidden; }
+.rbar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--c); transition: width 450ms var(--ease); }
+.rrow.chosen .rbar, .rrow.thinking .rbar { background: var(--well2); }
+.rbtn { flex: none; width: 24px; height: 26px; margin-left: -6px; border: 0; border-radius: 8px; background: none; color: var(--dim); font: 15px/1 var(--ui); display: grid; place-items: center; padding: 0; }
+.rbtn:hover { background: var(--well2); color: var(--ink); }
+.rfold { font-size: 12px; }
+.radd { opacity: 0; }
+.rrow:hover .radd, .rrow.sel .radd, .radd:focus-visible { opacity: 1; }
+@media (hover: none) { .radd { opacity: 0.6; } }
+.rrow.thinking .rdot { animation: bob 0.9s ease-in-out infinite alternate; }
+.rrow.skipped .rdot, .rrow.skipped .rname, .rrow.skipped .rmeta { opacity: 0.35; }
+.rrow.happy .rdot { animation: hop 0.5s var(--spring); }
+.rrow.oops .rname { color: var(--bad); }
 .shared-banner { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; animation: enter 300ms var(--ease); }
 .shared-banner code { font: 12.5px/1.4 var(--mono); word-break: break-all; color: var(--dim); }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .chip { height: 30px; border: 0; background: var(--well2); color: var(--ink2); border-radius: 999px; padding: 0 12px 0 9px; font: 500 13px var(--ui); display: inline-flex; align-items: center; gap: 6px; }
 .chip sup { font-size: 10px; color: var(--dim); margin-left: -2px; }
 .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: 600; }
@@ -161,9 +186,9 @@ input, textarea, select { font: inherit; color: inherit; }
 .pip .body { transform-box: fill-box; transform-origin: center; transition: transform 450ms var(--spring), opacity 300ms, filter 300ms; }
 .pip .ring { fill: var(--c); fill-opacity: 0.15; stroke: var(--c); stroke-width: 1.6px; vector-effect: non-scaling-stroke; transition: fill-opacity 300ms; }
 .pip.root > .body > .ring { fill-opacity: 0.2; stroke-width: 2.4px; }
-/* a die inside a die: a little more colour, so it reads as its own face */
-.pip .ring.sub { fill-opacity: 0.22; stroke-width: 1.5px; }
-.pip.die.thinking > .body > .ring.sub { fill-opacity: 0.36; }
+.dot .link { stroke: var(--ink2); stroke-opacity: 0.45; stroke-width: 1.5px; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: stroke-opacity 300ms, stroke-width 300ms, stroke 300ms; pointer-events: none; }
+.dot .link.live { stroke: var(--c); stroke-opacity: 0.95; stroke-width: calc(1.5px + var(--w, 0.6) * 2.5px); }
+.dot .link.skipped { stroke-opacity: 0.12; }
 .pip .fill { fill: var(--c); }
 .pip .pname { fill: var(--eye); font-family: var(--ui); font-weight: 650; text-anchor: middle; dominant-baseline: central; pointer-events: none; user-select: none; -webkit-user-select: none; }
 .pip.happy:not(:has(image.noto)) > .body { animation: hop 0.5s var(--spring); }

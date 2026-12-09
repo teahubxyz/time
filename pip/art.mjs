@@ -3,9 +3,9 @@
 //   public/icon.svg           the mark, one lavender pip, on transparent (icon-192, icon-512)
 //   public/icon-maskable.svg  the same on a white ground, inside the middle 80% (maskable, apple-touch-icon)
 //   public/favicon.svg        the same for the tab
-//   public/og.html            the 1200x630 card (og.png): the starter drawn as dice in dice, and its shape written in dots
+//   public/og.html            the 1200x630 card (og.png): the starter drawn as its glyph, and its shape written in dots
 import { writeFileSync } from "node:fs";
-import { STARTER, normalize, die } from "./public/pip.js";
+import { STARTER, normalize, glyph } from "./public/pip.js";
 
 // The mark is one pip: a lavender dot with a soft shine. Same on the tab, the home screen and the page.
 const LAV = "#b388ff";
@@ -17,17 +17,20 @@ writeFileSync(new URL("./public/icon.svg", import.meta.url), svg(512, mark(256, 
 writeFileSync(new URL("./public/icon-maskable.svg", import.meta.url), svg(512, mark(256, 256, 168, "m"), `<rect width="512" height="512" fill="#ffffff"/>`));
 writeFileSync(new URL("./public/favicon.svg", import.meta.url), svg(64, mark(32, 32, 29, "f")));
 
-// The starter as the page draws it: dice all the way down. The root is a die face, its pips sit where a die puts them,
-// and a pip with pips of its own is a smaller die in that spot.
+// The starter as the page draws it: its glyph, a small tree with every pip one dot and a line to each pip it sits inside.
 const starter = normalize(STARTER);
 function dots(t, cx, cy, R) {
   let h = `<defs><radialGradient id="g" cx=".34" cy=".28" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>`;
-  for (const n of die(t, t.root, { S: 1 })) {
-    const x = cx + n.x * R, y = cy + n.y * R, r = n.h * R, c = t.pips[n.name].color;
-    if (n.face) {
-      const top = n.depth === 0, s = top ? r - 3 : r, rx = s * (top ? 0.3 : 0.36);
-      h += `<rect x="${(x - s).toFixed(1)}" y="${(y - s).toFixed(1)}" width="${(2 * s).toFixed(1)}" height="${(2 * s).toFixed(1)}" rx="${rx.toFixed(1)}" fill="${c}" fill-opacity="${top ? 0.18 : 0.22}" stroke="${c}" stroke-width="${top ? 5 : 3.5}"/>`;
-    } else h += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${c}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="url(#g)"/>`;
+  const { nodes, edges } = glyph(t);
+  const at = new Map(nodes.map((n) => [n.name, n]));
+  const P = (n) => [(cx + n.x * R).toFixed(1), (cy + n.y * R).toFixed(1), (n.r * R).toFixed(1)];
+  for (const e of edges) {
+    const [x1, y1] = P(at.get(e.from)), [x2, y2] = P(at.get(e.to));
+    h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#3d3f4a" stroke-opacity=".45" stroke-width="5" stroke-linecap="round"/>`;
+  }
+  for (const n of nodes) {
+    const [x, y, r] = P(n), c = t.pips[n.name].color;
+    h += `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#g)"/>`;
   }
   return h;
 }

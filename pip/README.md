@@ -60,11 +60,13 @@ While pip thinks, the pips on every picture of it act it out: thinking pips bob 
 weight, skipped ones grey out, finished ones hop. Each reply shows which pips spoke (with the router's weights) and opens
 to every draft, each with what it cost.
 
-A pip is a dot, like the pips on a die, and the shape is dice all the way down (`die()` in pip.js): the root is a die
-face, its pips sit where a die puts them (one to six as on a die, seven and eight filling the grid), and a pip with pips
-of its own is a smaller die in that spot, its pips placed the same way. A shared pip shows up under each parent.
-`pip.moe/` is the landing page and the chat lives at `/chat`; the header avatars are flip cards (the dot on the front,
-its die on the back).
+A pip is a dot, and the shape is shown two ways (both layouts are pure, in pip.js). `rows()` is the list in the sidebar:
+one row per place a pip appears, indented on rails under the pip it sits inside, with room for what it is, how many it
+picks and, during a turn, the router's weight. Tap a row to edit it, drag one onto another to nest it, fold a branch
+away. `glyph()` is the picture: a small tree in the manner of a game tree or a Dynkin diagram, every pip one dot drawn
+once, a line to each pip it sits inside, the lines taking the weights while pip thinks. The glyph is the back of the
+flip-card avatars (the dot is the front), the landing page's drawings and the link preview. `pip.moe/` is the landing
+page and the chat lives at `/chat`.
 
 An emoji-named pip can wear its emoji instead (the emoji row in the inspector): bare [Noto emoji](https://github.com/googlefonts/noto-emoji)
 (Apache 2.0), still at rest and [animated](https://googlefonts.github.io/noto-emoji-animation/) (CC BY 4.0) while it works.
