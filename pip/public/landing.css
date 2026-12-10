@@ -131,11 +131,11 @@ body.landing { overflow: auto; overflow-x: hidden; background: var(--paper); }
 
 /* a pip word: the dot stands in for "pip" and eases into the word when you hover what it sits in */
 .pw { display: inline-flex; align-items: center; vertical-align: baseline; }
-.pw .pd { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin: 0 .04em; background: radial-gradient(circle at 34% 28%, rgba(255,255,255,.55), rgba(255,255,255,0) 50%), var(--ink); transform: translateY(.04em); transition: width 380ms var(--ease, ease), margin 380ms, opacity 260ms, transform 380ms; }
-.pw .pt { display: inline-block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width 420ms var(--ease, ease), opacity 300ms 80ms; }
+.pw .pd { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin: 0 .04em; background: radial-gradient(circle at 34% 28%, rgba(255,255,255,.55), rgba(255,255,255,0) 50%), var(--ink); transform: translateY(.04em); transition: width 1100ms cubic-bezier(.45,0,.2,1), margin 1100ms cubic-bezier(.45,0,.2,1), opacity 800ms, transform 1100ms cubic-bezier(.45,0,.2,1); }
+.pw .pt { display: inline-block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width 1200ms cubic-bezier(.45,0,.2,1), opacity 900ms 200ms; }
 .pwh:hover .pw .pd, .pwh:focus-visible .pw .pd { width: 0; margin: 0; opacity: 0; transform: scale(.4); }
 .pwh:hover .pw .pt, .pwh:focus-visible .pw .pt { max-width: 3em; opacity: 1; }
-.brand.pwh .pw .logo { transition: width 380ms var(--ease, ease), opacity 260ms; }
+.brand.pwh .pw .logo { transition: width 1100ms cubic-bezier(.45,0,.2,1), opacity 800ms; }
 .brand.pwh .pw .pt { margin-left: 0; }
 .brand.pwh:hover .pw .logo { width: 0; opacity: 0; }
 @media (hover: none) { .pw .pd { width: .7em; } }
