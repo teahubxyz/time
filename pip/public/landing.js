@@ -189,7 +189,7 @@ function views() {
 
 function bind() {
   $("#shareBtn").addEventListener("click", async () => {
-    const data = { title: "pip · a pip full of pips", text: "A mixture of experts you build out of pips.", url: HOME + "/" };
+    const data = { title: "Pip · a pip full of pips", text: "A mixture of experts you build out of pips.", url: HOME + "/" };
     if (navigator.share) { try { await navigator.share(data); return; } catch (e) { if (e && e.name === "AbortError") return; } }
     try { await navigator.clipboard.writeText(data.url); toast("Link copied."); } catch { toast(data.url); }
   });
