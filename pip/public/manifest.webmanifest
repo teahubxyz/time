@@ -1,11 +1,11 @@
 {
-  "name": "pip · a dot full of dots",
+  "name": "pip · a pip full of pips",
   "short_name": "pip",
   "id": "/",
   "start_url": "/chat",
   "scope": "/",
   "display": "standalone",
-  "description": "A mixture of experts you build out of dots: pips inside pips, each with its own model.",
+  "description": "A mixture of experts you build out of pips: pips inside pips, each with its own model.",
   "theme_color": "#ffffff",
   "background_color": "#ffffff",
   "icons": [

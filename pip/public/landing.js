@@ -1,4 +1,4 @@
-// pip.moe: the landing page. A pip is a dot: everything here is drawn in dots joined by lines (dot.js), and the
+// pip.moe: the landing page. A pip is a dot: everything here is drawn in pips joined by lines (dot.js), and the
 // card at the top is a pip you can turn over. If you've been here before, it's your pip.
 import { STARTER, HALVES, INK, TEMPLATES, normalize, parse, print, called } from "./pip.js";
 import { drawDot, flipCard, linkStates, tint } from "./dot.js";
@@ -42,7 +42,7 @@ const FEATS = [
 ];
 const TINTS = ["#ff7eb6", "#5ce1e6", "#ffd166", "#7bd389", "#8ecbff", "#ff9f68"];
 
-/** The shape written in dots: each pip a dot of its colour, a shared pip the same colour wherever it sits. */
+/** The shape written in pips: each pip a dot of its colour, a shared pip the same colour wherever it sits. */
 function dotLine(t, n = t.root) {
   const p = t.pips[n];
   const me = `<i class="nd" style="--c:${tint(p.color)}" title="${esc(called(n))}"></i>`;
@@ -147,7 +147,7 @@ function cards() {
   $("#cards").innerHTML = Object.keys(TEMPLATES).map((id) => {
     const t = normalize(TEMPLATES[id].tree);
     return `<a class="tcard" href="/chat?t=${id}">
-      <svg class="dot" id="tpl-${id}" role="img" aria-label="${esc(NAME[id] || id)}, drawn in dots"></svg>
+      <svg class="dot" id="tpl-${id}" role="img" aria-label="${esc(NAME[id] || id)}, drawn in pips"></svg>
       <b>${esc(NAME[id] || TEMPLATES[id].label)}</b>
       <span class="dotline small">${dotLine(t)}</span>
       <span class="blurb">${esc(BLURB[id] || "")}</span>
@@ -172,7 +172,7 @@ function feats() {
 
 function bind() {
   $("#shareBtn").addEventListener("click", async () => {
-    const data = { title: "pip · a dot full of dots", text: "A mixture of experts you build out of dots.", url: HOME + "/" };
+    const data = { title: "pip · a pip full of pips", text: "A mixture of experts you build out of pips.", url: HOME + "/" };
     if (navigator.share) { try { await navigator.share(data); return; } catch (e) { if (e && e.name === "AbortError") return; } }
     try { await navigator.clipboard.writeText(data.url); toast("Link copied."); } catch { toast(data.url); }
   });

@@ -1,6 +1,6 @@
 # pip
 
-A dot full of dots: a mixture of experts you can see, colour, nest and share. Live at https://pip.moe/ (and
+A pip full of pips: a mixture of experts you can see, colour, nest and share. Live at https://pip.moe/ (and
 https://pip.yolopreneur.lol/). Named after matcha's ChatGPT dot, Pip; "moe" is both the cute kind and the
 mixture-of-experts kind.
 

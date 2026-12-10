@@ -3,7 +3,7 @@
 //   public/icon.svg           the mark, one black pip, on transparent (icon-192, icon-512)
 //   public/icon-maskable.svg  the same on a white ground, inside the middle 80% (maskable, apple-touch-icon)
 //   public/favicon.svg        the same for the tab
-//   public/og.html            the 1200x630 card (og.png): the starter drawn as its glyph, and its shape written in dots
+//   public/og.html            the 1200x630 card (og.png): the starter drawn as its glyph, and its shape written in pips
 import { writeFileSync } from "node:fs";
 import { HALVES as STARTER, normalize, glyph } from "./public/pip.js";
 
@@ -59,8 +59,8 @@ const og = `<!doctype html>
 <body><div class="card">
   <div class="words">
     <h1>pip</h1>
-    <div class="tag">a dot full of dots</div>
-    <p>A mixture of experts you build out of dots. Ask once; the best pips answer.</p>
+    <div class="tag">a pip full of pips</div>
+    <p>A mixture of experts you build out of pips. Ask once; the best pips answer.</p>
     <div class="shape">${line(starter)}</div>
   </div>
   <div class="domain"><i></i>pip.moe</div>

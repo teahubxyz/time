@@ -352,7 +352,7 @@ function renderHeader() {
   $("span", pill).textContent = !hasKey() ? "add key" : today ? `${money(today)} today` : PROVIDERS[S.cfg.provider].label;
   if (!S.busy) {
     const u = totals();
-    $("#status").textContent = u.calls ? `${u.calls} calls this chat${u.cost && showCosts() ? ` · ${u.estimated ? "≈" : ""}${money(u.cost)}` : ""}` : `a dot full of dots${hasKey() ? "" : " · demo"}`;
+    $("#status").textContent = u.calls ? `${u.calls} calls this chat${u.cost && showCosts() ? ` · ${u.estimated ? "≈" : ""}${money(u.cost)}` : ""}` : `a pip full of pips${hasKey() ? "" : " · demo"}`;
     $("#status").classList.remove("busy");
   }
 }
@@ -441,7 +441,7 @@ function renderInspector() {
         ${[INK, ...PALETTE].map((c) => `<button class="swatch" role="radio" data-color="${c}" style="--c:${tint(c)}" aria-checked="${c === p.color}" aria-label="${c === INK ? "Black" : c}"></button>`).join("")}
         <label class="swatch custom" title="Any colour" aria-checked="${p.color !== INK && !PALETTE.includes(p.color)}"><input type="color" id="iColor" value="${p.color}" aria-label="Any colour"></label>
       </div>
-      <div class="emo-row" role="group" aria-label="A dot, or an emoji to wear"><button class="be-dot" data-be-dot="1" style="--c:${tint(p.color)}" aria-pressed="${!showsEmoji(S.tree, name)}" title="Just a dot" aria-label="Just a dot"><i></i></button>${emojis.map((e) => `<button data-be="${e}" aria-pressed="${e === name && showsEmoji(S.tree, name)}" title="${S.tree.pips[e] && e !== name ? `${called(e)} is taken` : `wear ${e}`}" ${S.tree.pips[e] && e !== name ? "disabled" : ""}>${e}</button>`).join("")}</div>
+      <div class="emo-row" role="group" aria-label="A plain pip, or an emoji to wear"><button class="be-dot" data-be-dot="1" style="--c:${tint(p.color)}" aria-pressed="${!showsEmoji(S.tree, name)}" title="Just a pip" aria-label="Just a pip"><i></i></button>${emojis.map((e) => `<button data-be="${e}" aria-pressed="${e === name && showsEmoji(S.tree, name)}" title="${S.tree.pips[e] && e !== name ? `${called(e)} is taken` : `wear ${e}`}" ${S.tree.pips[e] && e !== name ? "disabled" : ""}>${e}</button>`).join("")}</div>
     </div>
     <label class="field"><span>${mix ? "How it blends and sounds" : "Who this pip is"}</span>
       <textarea id="iPersona" maxlength="${LIMITS.persona}" placeholder="${mix ? "e.g. warm and brief; leans on whoever knows best" : "e.g. a blunt critic who asks the sharp question"}">${esc(p.persona)}</textarea></label>
@@ -662,7 +662,7 @@ function renderThreads() {
 
 function sharePip() {
   const url = `${HOME}/chat?p=${encodeShare(S.tree)}`;
-  const text = `${print(S.tree)}: my pip, a dot full of dots`;
+  const text = `${print(S.tree)}: my pip, a pip full of pips`;
   if (navigator.share) {
     navigator.share({ title: "pip", text, url }).catch((e) => { if (e && e.name !== "AbortError") copyLink(text, url); });
     return;
@@ -723,8 +723,8 @@ function renderChat() {
       <span class="fliphint">tap to flip</span>
       <h2>Hi, I'm ${esc(called(S.tree.root))}.</h2>
       ${S.tree.pips[S.tree.root].kids.length
-        ? `<p>A dot full of dots. Every message goes to the pips inside me, the best ones answer, and I braid them into one reply.</p>`
-        : `<p>I'm one dot for now. Put pips inside me, give each its own model, and every message goes to them: the best ones answer, and I braid them into one reply.</p>
+        ? `<p>A pip full of pips. Every message goes to the pips inside me, the best ones answer, and I braid them into one reply.</p>`
+        : `<p>I'm one pip for now. Put pips inside me, give each its own model, and every message goes to them: the best ones answer, and I braid them into one reply.</p>
            <button class="btn small" data-open-studio>+ put a pip inside</button>`}
       <div class="suggest">${SUGGEST.map((s) => `<button data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div>
       ${hasKey() ? "" : `<div class="keynote">Demo mode: the pips light up, the words are placeholders. <button data-open="settings">Add a key</button></div>`}
