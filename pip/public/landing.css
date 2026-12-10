@@ -2,7 +2,7 @@
 body.landing { overflow: auto; overflow-x: hidden; background: var(--paper); }
 .landing a { color: inherit; }
 
-.logo { --c: #b388ff; display: inline-block; width: 22px; height: 22px; border-radius: 50%; flex: none;
+.logo { --c: #121216; display: inline-block; width: 22px; height: 22px; border-radius: 50%; flex: none;
   background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0) 50%), var(--c); }
 .logo.big { width: 64px; height: 64px; }
 
@@ -98,3 +98,4 @@ body.landing { overflow: auto; overflow-x: hidden; background: var(--paper); }
   .lnav #shareBtn { font-size: 0; gap: 0; }
   .lnav #shareBtn .ico { width: 18px; height: 18px; }
 }
+@media (prefers-color-scheme: dark) { .logo { --c: #ecedef; } }

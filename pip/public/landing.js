@@ -1,6 +1,6 @@
 // pip.moe: the landing page. A pip is a dot: everything here is drawn in dots joined by lines (dot.js), and the
 // card at the top is a pip you can turn over. If you've been here before, it's your pip.
-import { STARTER, HALVES, TEMPLATES, normalize, parse, print, called } from "./pip.js";
+import { STARTER, HALVES, INK, TEMPLATES, normalize, parse, print, called } from "./pip.js";
 import { drawDot, flipCard, linkStates } from "./dot.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -51,7 +51,9 @@ const sw = (c) => `<i class="nd sm" style="--c:${c}"></i>`;
 // ---- the card at the top: your pip. Its dot (or emoji) on the front, its tree on the back; a tap turns it over. --------
 function hero() {
   const card = $("#heroAva");
-  flipCard(card, tree, tree.root, { px: 260 });
+  // a pip with nothing inside yet would show one dot on both sides, so the card shows the worked example: black on the front, its tree on the back
+  const shown = kidsOf(tree, tree.root).length ? tree : (() => { const t = normalize(HALVES); t.pips[t.root].color = INK; return t; })();
+  flipCard(card, shown, shown.root, { px: 260 });
   const flip = $(".flip", card);
   $("#heroCard").setAttribute("aria-label", `Turn ${called(tree.root)} over`);
   if (mine) {
