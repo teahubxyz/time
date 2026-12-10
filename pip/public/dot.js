@@ -1,5 +1,5 @@
 // pip.moe: drawing a pip. Shared by the chat (app.js) and the landing page (landing.js); the shapes come from pip.js.
-import { glyph, isEmoji, showsEmoji, called, seeded, INK } from "./pip.js";
+import { glyph, rows, isEmoji, showsEmoji, called, seeded, INK } from "./pip.js";
 
 const dark = typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
 /** The colour to paint a pip: its own, except that black follows the page and turns near-white in the dark. */
@@ -118,4 +118,16 @@ export function flipCard(el, tree, root, { px = 40, depth = Infinity, animate = 
     } else front.innerHTML = `<i class="pdot" style="--c:${tint(p.color)}"></i>`;
   }
   drawDot(el.querySelector(".back svg"), tree, root, { px, depth });
+}
+
+/** The same shape as a nest: the list the chat's sidebar shows, one row per place a pip appears, indented on rails under
+ *  the pip it sits inside. Read-only, for pages that show a pip rather than edit it. */
+export function drawNest(el, tree, root = tree.root) {
+  el.innerHTML = rows(tree, root).map((r) => {
+    const p = tree.pips[r.name];
+    const guides = r.depth ? r.guides.map((on) => `<span class="rg${on ? " on" : ""}"></span>`).join("") + `<span class="rg elbow${r.last ? " last" : ""}"></span>` : "";
+    const face = showsEmoji(tree, r.name) ? `<span class="rdot emo">${esc(r.name)}</span>` : `<i class="rdot"></i>`;
+    const meta = r.alias ? "same pip" : r.mix ? (p.k >= r.kids ? `all ${r.kids} speak` : `picks ${p.k} of ${r.kids}`) : "";
+    return `<div class="rrow${r.alias ? " alias" : ""}" data-name="${esc(r.name)}" style="--c:${tint(p.color)}">${guides}${face}<span class="rname">${esc(r.name)}</span><span class="rmeta">${esc(meta)}</span></div>`;
+  }).join("");
 }

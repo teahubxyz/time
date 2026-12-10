@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>pip · a pip full of pips</title>
-<meta name="description" content="pip is a mixture of experts you build out of pips: pips inside pips, each with its own model. Ask once; the best ones answer and pip braids them into one reply.">
+<meta name="description" content="Pip is a mixture of experts you build out of pips: pips inside pips, each with its own model. Ask once; the best ones answer and pip braids them into one reply.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#17191d" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="__HOME__/">
@@ -49,7 +49,7 @@
     </button>
     <p class="fliphint" id="flipHint">tap to flip</p>
     <h1>A pip full of pips.</h1>
-    <p class="lede">pip is a mixture of experts you build out of pips. Put pips inside pips, give each one its own model, and ask once. The best pips answer, and pip braids them into one reply.</p>
+    <p class="lede">Pip is a mixture of experts you build out of pips. Put pips inside pips, give each one its own model, and ask once. The best pips answer, and pip braids them into one reply.</p>
     <div class="ctas">
       <a class="cta" href="/chat" id="heroCta">Start chatting</a>
       <a class="ghost" href="#shapes">Start from a shape</a>
@@ -67,7 +67,11 @@
         <p class="aside">Name them with words or emoji when you want to write it down: <code id="shapeText"></code></p>
       </div>
       <div class="shapeplay">
-        <svg class="dot shapedot" id="shapeDot" role="img" aria-label="The shape drawn as a small tree of pips"></svg>
+        <div class="view shapedot" id="shapeView">
+          <svg class="dot" id="shapeDot" role="img" aria-label="The shape drawn as a small tree of pips"></svg>
+          <div class="nest" id="shapeNest" aria-label="The same shape as a nested list"></div>
+        </div>
+        <div class="seg" id="viewSeg" role="radiogroup" aria-label="Show shapes as"><button role="radio" data-view="tree" aria-checked="true">tree</button><button role="radio" data-view="nest" aria-checked="false">nest</button></div>
         <p class="beat" id="beat" aria-live="polite">&nbsp;</p>
       </div>
     </div>

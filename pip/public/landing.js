@@ -1,7 +1,7 @@
-// pip.moe: the landing page. A pip is a dot: everything here is drawn in pips joined by lines (dot.js), and the
+// pip.moe: the landing page. A pip is a dot (and the copy calls it a pip): everything here is drawn in pips joined by lines (dot.js), and the
 // card at the top is a pip you can turn over. If you've been here before, it's your pip.
 import { STARTER, HALVES, INK, TEMPLATES, normalize, parse, print, called } from "./pip.js";
-import { drawDot, flipCard, linkStates, tint } from "./dot.js";
+import { drawDot, drawNest, flipCard, linkStates, tint } from "./dot.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -131,6 +131,7 @@ function shape() {
     `${sw(c("🦉"))} sits in both. A shared pip answers once per message, and both of them hear it.`,
   ].map((l) => `<li>${l}</li>`).join("");
   drawDot(stage(), t, t.root, { px: 340 });
+  drawNest($("#shapeNest"), t);
   if (still) return;
   // play a turn whenever the drawing is on screen, with a breath between turns
   let seen = false, round = 0, busy = false;
@@ -147,7 +148,7 @@ function cards() {
   $("#cards").innerHTML = Object.keys(TEMPLATES).map((id) => {
     const t = normalize(TEMPLATES[id].tree);
     return `<a class="tcard" href="/chat?t=${id}">
-      <svg class="dot" id="tpl-${id}" role="img" aria-label="${esc(NAME[id] || id)}, drawn in pips"></svg>
+      <span class="view"><svg class="dot" id="tpl-${id}" role="img" aria-label="${esc(NAME[id] || id)}, drawn in pips"></svg><span class="nest" id="nest-${id}"></span></span>
       <b>${esc(NAME[id] || TEMPLATES[id].label)}</b>
       <span class="dotline small">${dotLine(t)}</span>
       <span class="blurb">${esc(BLURB[id] || "")}</span>
@@ -156,6 +157,7 @@ function cards() {
   for (const id of Object.keys(TEMPLATES)) {
     const t = normalize(TEMPLATES[id].tree);
     drawDot($(`#tpl-${id}`), t, t.root, { px: 180 });
+    drawNest($(`#nest-${id}`), t);
   }
 }
 
@@ -167,6 +169,21 @@ function feats() {
     const t = parse(SHAPES[i]);
     Object.keys(t.pips).forEach((n, j) => { t.pips[n].color = j ? TINTS[(i + j) % TINTS.length] : INK; });
     drawDot($(`#feat-${i}`), t, t.root, { px: 44 });
+  });
+}
+
+/** Every drawing of a shape can show it as a tree or as a nest (the chat's list). The switch turns them all; tapping one turns just that one. */
+function views() {
+  const set = (v) => {
+    for (const el of $$(".view")) el.classList.toggle("as-nest", v === "nest");
+    for (const b of $$("#viewSeg [data-view]")) b.setAttribute("aria-checked", String(b.dataset.view === v));
+  };
+  $("#viewSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) set(b.dataset.view); });
+  document.addEventListener("click", (e) => {
+    const v = e.target.closest(".view");
+    if (!v) return;
+    e.preventDefault();
+    v.classList.toggle("as-nest");
   });
 }
 
@@ -183,4 +200,4 @@ function bind() {
   addEventListener("load", () => { if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {}); });
 }
 
-hero(); shape(); cards(); feats(); bind();
+hero(); shape(); cards(); feats(); views(); bind();
