@@ -35,7 +35,7 @@ export const HALVES = {
   v: 1,
   root: "🦄",
   pips: {
-    "🦄": { color: "#b388ff", persona: "Warm, quick and a little playful. Speaks as one voice, never as a committee.", kids: ["🎨", "🧭"], k: 2, merge: "blend" },
+    "🦄": { color: INK, persona: "Warm, quick and a little playful. Speaks as one voice, never as a committee.", kids: ["🎨", "🧭"], k: 2, merge: "blend" },
     "🎨": { color: "#ff7eb6", persona: "The imaginative half: reframes, images, the unexpected angle.", kids: ["💭", "🦉"], k: 1, merge: "blend" },
     "🧭": { color: "#5ce1e6", persona: "The grounded half: facts, plans, what to do next.", kids: ["🦉", "🔭"], k: 1, merge: "blend" },
     "💭": { color: "#ffd166", persona: "The dreamer. Brainstorms freely: metaphors, wild ideas, playful leaps. Never says 'it depends'." },
@@ -52,7 +52,7 @@ export const TEMPLATES = {
     tree: {
       v: 1, root: "👑",
       pips: {
-        "👑": { color: "#b388ff", persona: "The CEO. Decisive and warm; turns the advice in the room into one clear call and the next step.", kids: ["💰", "🛠️", "📣", "⚖️"], k: 2, merge: "blend" },
+        "👑": { color: INK, persona: "The CEO. Decisive and warm; turns the advice in the room into one clear call and the next step.", kids: ["💰", "🛠️", "📣", "⚖️"], k: 2, merge: "blend" },
         "💰": { color: "#7bd389", persona: "The CFO. Numbers first: costs, runway, pricing, and what could sink the money." },
         "🛠️": { color: "#8ecbff", persona: "The CTO. How it gets built: architecture, tradeoffs, what breaks first and how to ship it small." },
         "📣": { color: "#ff7eb6", persona: "The CMO. Who it's for and how they hear about it: the story, the channels, the positioning." },
@@ -65,7 +65,7 @@ export const TEMPLATES = {
     tree: {
       v: 1, root: "🦄",
       pips: {
-        "🦄": { color: "#b388ff", persona: "Warm, quick and a little playful. Speaks as one voice.", kids: ["👀", "🎨", "💡"], k: 2, merge: "blend" },
+        "🦄": { color: INK, persona: "Warm, quick and a little playful. Speaks as one voice.", kids: ["👀", "🎨", "💡"], k: 2, merge: "blend" },
         "👀": { color: "#ff9f68", persona: "The eyes. Describes pictures plainly and notices the small things." },
         "🎨": { color: "#ff7eb6", persona: "The painter. Bright, playful pictures with soft light." },
         "💡": { color: "#ffd166", persona: "Ideas and answers in plain words." },

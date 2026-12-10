@@ -104,7 +104,12 @@ function badgesHTML(info, { web } = {}) {
 }
 
 function loadTree() {
-  try { return normalize(store.get("pip.tree", null) || STARTER); } catch { return normalize(STARTER); }
+  try {
+    const t = normalize(store.get("pip.tree", null) || STARTER);
+    // pips made before black was the default kept the old lavender root; bring them over once
+    if (!store.get("pip.inked", false)) { if (t.pips[t.root].color === "#b388ff") { t.pips[t.root].color = INK; store.set("pip.tree", t); } store.set("pip.inked", true); }
+    return t;
+  } catch { return normalize(STARTER); }
 }
 
 const S = {
@@ -436,7 +441,7 @@ function renderInspector() {
         ${[INK, ...PALETTE].map((c) => `<button class="swatch" role="radio" data-color="${c}" style="--c:${tint(c)}" aria-checked="${c === p.color}" aria-label="${c === INK ? "Black" : c}"></button>`).join("")}
         <label class="swatch custom" title="Any colour" aria-checked="${p.color !== INK && !PALETTE.includes(p.color)}"><input type="color" id="iColor" value="${p.color}" aria-label="Any colour"></label>
       </div>
-      <div class="emo-row" role="group" aria-label="A dot, or an emoji to wear"><button class="be-dot" data-be-dot="1" style="--c:${p.color}" aria-pressed="${!showsEmoji(S.tree, name)}" title="Just a dot" aria-label="Just a dot"><i></i></button>${emojis.map((e) => `<button data-be="${e}" aria-pressed="${e === name && showsEmoji(S.tree, name)}" title="${S.tree.pips[e] && e !== name ? `${called(e)} is taken` : `wear ${e}`}" ${S.tree.pips[e] && e !== name ? "disabled" : ""}>${e}</button>`).join("")}</div>
+      <div class="emo-row" role="group" aria-label="A dot, or an emoji to wear"><button class="be-dot" data-be-dot="1" style="--c:${tint(p.color)}" aria-pressed="${!showsEmoji(S.tree, name)}" title="Just a dot" aria-label="Just a dot"><i></i></button>${emojis.map((e) => `<button data-be="${e}" aria-pressed="${e === name && showsEmoji(S.tree, name)}" title="${S.tree.pips[e] && e !== name ? `${called(e)} is taken` : `wear ${e}`}" ${S.tree.pips[e] && e !== name ? "disabled" : ""}>${e}</button>`).join("")}</div>
     </div>
     <label class="field"><span>${mix ? "How it blends and sounds" : "Who this pip is"}</span>
       <textarea id="iPersona" maxlength="${LIMITS.persona}" placeholder="${mix ? "e.g. warm and brief; leans on whoever knows best" : "e.g. a blunt critic who asks the sharp question"}">${esc(p.persona)}</textarea></label>
@@ -799,20 +804,20 @@ function fillBot(el, m) {
   const spoke = trace.order.filter((n) => n !== look.root);
   const open = el.dataset.open === "1";
   const seen = m.seenBy || [];
-  $(".inside", el).innerHTML = spoke.length || seen.length ? seen.map((s) => `<span class="inside-chip" style="--c:${look.color(s.name) || "#999"}" title="looked at the picture"><i></i>👁️ ${esc(s.name)}</span>`).join("") + spoke.map((n) => {
+  $(".inside", el).innerHTML = spoke.length || seen.length ? seen.map((s) => `<span class="inside-chip" style="--c:${tint(look.color(s.name) || "#999")}" title="looked at the picture"><i></i>👁️ ${esc(s.name)}</span>`).join("") + spoke.map((n) => {
     const it = trace.items[n] || {};
     const pct = w[n] != null && w[n] < 0.999 ? ` <em>${Math.round(w[n] * 100)}%</em>` : "";
     const live = m.live && S.live[n] && S.live[n].state === "thinking";
-    return `<span class="inside-chip${it.error ? " err" : ""}${live ? " live" : ""}" style="--c:${look.color(n) || "#999"}" title="${it.kind === "mix" ? "a mix" : it.kind === "maker" ? "made a picture" : "a voice"}"><i></i>${it.kind === "maker" ? "🎨 " : ""}${esc(n)}${pct}</span>`;
+    return `<span class="inside-chip${it.error ? " err" : ""}${live ? " live" : ""}" style="--c:${tint(look.color(n) || "#999")}" title="${it.kind === "mix" ? "a mix" : it.kind === "maker" ? "made a picture" : "a voice"}"><i></i>${it.kind === "maker" ? "🎨 " : ""}${esc(n)}${pct}</span>`;
   }).join("") + `<button class="inside-toggle" data-toggle aria-expanded="${open}">${open ? "hide ▴" : "inside ▾"}</button>` : "";
   const drafts = $(".drafts", el);
   drafts.hidden = !open;
   const pipCost = showCosts() ? costByPip(m.usage) : {};
-  if (open) drafts.innerHTML = seen.map((s) => `<div class="draft" style="--c:${look.color(s.name) || "#999"}"><div class="dh"><b>${esc(s.name)}</b><span>looked at the picture</span></div>${md(s.text)}</div>`).join("") + trace.order.map((n) => {
+  if (open) drafts.innerHTML = seen.map((s) => `<div class="draft" style="--c:${tint(look.color(s.name) || "#999")}"><div class="dh"><b>${esc(s.name)}</b><span>looked at the picture</span></div>${md(s.text)}</div>`).join("") + trace.order.map((n) => {
     const it = trace.items[n] || {};
     const what = it.kind === "mix" ? (it.picked ? `passed up ${esc(it.picked)}'s draft` : it.chosen ? `braided ${it.chosen.map(esc).join(" + ")}` : "mix") : it.kind === "maker" ? "made a picture" : "voice";
     const body = it.error ? `<p class="bad">${esc(it.error)}</p>` : it.picked ? "" : it.kind === "maker" ? `<p>${esc(it.prompt || "")}</p>` : md(stripThink(it.text || "")) || "<p>…</p>";
-    return `<div class="draft" style="--c:${look.color(n) || "#999"}"><div class="dh"><b>${esc(n)}</b><span>${what}</span>${it.ms ? `<span>${(it.ms / 1000).toFixed(1)}s</span>` : ""}${pipCost[n] ? `<span>${money(pipCost[n])}</span>` : ""}</div>${body}</div>`;
+    return `<div class="draft" style="--c:${tint(look.color(n) || "#999")}"><div class="dh"><b>${esc(n)}</b><span>${what}</span>${it.ms ? `<span>${(it.ms / 1000).toFixed(1)}s</span>` : ""}${pipCost[n] ? `<span>${money(pipCost[n])}</span>` : ""}</div>${body}</div>`;
   }).join("");
   const u = m.usage;
   $(".stamp", el).textContent = [clock(m.at), u ? `${u.calls} call${u.calls === 1 ? "" : "s"}` : "", u && u.prompt + u.completion ? `${(u.prompt + u.completion).toLocaleString()} tokens` : "",
@@ -987,7 +992,7 @@ const demoCall = (tree) => async (opts) => {
 /** Demo mode's pictures: soft dots in the pip's colour, so you can see where a real one would go. */
 const demoPaint = (tree) => async ({ name, prompt }) => {
   await sleep(1200);
-  const c = (tree.pips[name] || {}).color || "#b388ff";
+  const c = (tree.pips[name] || {}).color || INK;
   const dots = Array.from({ length: 9 }, (_, i) => { const r = seeded(prompt + i); return `<circle cx="${(20 + r * 60).toFixed(1)}" cy="${(20 + seeded(i + prompt) * 60).toFixed(1)}" r="${(6 + r * 14).toFixed(1)}" fill="${c}" opacity="${(0.35 + r * 0.5).toFixed(2)}"/>`; }).join("");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#f7f4ff"/>${dots}<text x="50" y="94" font-size="6" text-anchor="middle" fill="#555" font-family="sans-serif">demo picture</text></svg>`;
   return { src: `data:image/svg+xml;base64,${btoa(svg)}`, usage: {} };

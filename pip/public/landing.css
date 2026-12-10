@@ -37,7 +37,7 @@ body.landing { overflow: auto; overflow-x: hidden; background: var(--paper); }
 
 /* the shape, written in dots */
 .dotline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
-.nd { --c: #b388ff; display: inline-block; width: 1em; height: 1em; border-radius: 50%; flex: none; vertical-align: -0.12em;
+.nd { --c: #121216; display: inline-block; width: 1em; height: 1em; border-radius: 50%; flex: none; vertical-align: -0.12em;
   background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0) 50%), var(--c); }
 .nd.sm { width: .9em; height: .9em; margin: 0 1px; }
 .nb, .nc { color: var(--dim); font-weight: 500; }

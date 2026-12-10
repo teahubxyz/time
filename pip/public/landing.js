@@ -1,7 +1,7 @@
 // pip.moe: the landing page. A pip is a dot: everything here is drawn in dots joined by lines (dot.js), and the
 // card at the top is a pip you can turn over. If you've been here before, it's your pip.
 import { STARTER, HALVES, INK, TEMPLATES, normalize, parse, print, called } from "./pip.js";
-import { drawDot, flipCard, linkStates } from "./dot.js";
+import { drawDot, flipCard, linkStates, tint } from "./dot.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -21,6 +21,8 @@ function toast(text) {
 
 let mine = null;
 try { const raw = localStorage.getItem("pip.tree"); if (raw) mine = normalize(JSON.parse(raw)); } catch { mine = null; }
+// the old default root was lavender; the chat turns it black on its next open, so show it black here too
+if (mine && !localStorage.getItem("pip.inked") && mine.pips[mine.root].color === "#b388ff") mine.pips[mine.root].color = "#121216";
 const tree = mine || normalize(STARTER);
 const kidsOf = (t, n) => (t.pips[n] ? t.pips[n].kids : []);
 
@@ -43,16 +45,16 @@ const TINTS = ["#ff7eb6", "#5ce1e6", "#ffd166", "#7bd389", "#8ecbff", "#ff9f68"]
 /** The shape written in dots: each pip a dot of its colour, a shared pip the same colour wherever it sits. */
 function dotLine(t, n = t.root) {
   const p = t.pips[n];
-  const me = `<i class="nd" style="--c:${p.color}" title="${esc(called(n))}"></i>`;
+  const me = `<i class="nd" style="--c:${tint(p.color)}" title="${esc(called(n))}"></i>`;
   return p.kids.length ? `${me}<span class="nb">(</span>${p.kids.map((k) => dotLine(t, k)).join('<span class="nc">, </span>')}<span class="nb">)</span>` : me;
 }
-const sw = (c) => `<i class="nd sm" style="--c:${c}"></i>`;
+const sw = (c) => `<i class="nd sm" style="--c:${tint(c)}"></i>`;
 
 // ---- the card at the top: your pip. Its dot (or emoji) on the front, its tree on the back; a tap turns it over. --------
 function hero() {
   const card = $("#heroAva");
   // a pip with nothing inside yet would show one dot on both sides, so the card shows the worked example: black on the front, its tree on the back
-  const shown = kidsOf(tree, tree.root).length ? tree : (() => { const t = normalize(HALVES); t.pips[t.root].color = INK; return t; })();
+  const shown = kidsOf(tree, tree.root).length ? tree : (() => { const t = normalize(HALVES); return t; })();
   flipCard(card, shown, shown.root, { px: 260 });
   const flip = $(".flip", card);
   $("#heroCard").setAttribute("aria-label", `Turn ${called(tree.root)} over`);
@@ -163,7 +165,7 @@ function feats() {
   $("#feats").innerHTML = FEATS.map(([h, p], i) => `<div class="feat"><svg class="dot ficon" id="feat-${i}" aria-hidden="true"></svg><b>${esc(h)}</b><p>${esc(p)}</p></div>`).join("");
   FEATS.forEach((_, i) => {
     const t = parse(SHAPES[i]);
-    Object.keys(t.pips).forEach((n, j) => { t.pips[n].color = j ? TINTS[(i + j) % TINTS.length] : "#b388ff"; });
+    Object.keys(t.pips).forEach((n, j) => { t.pips[n].color = j ? TINTS[(i + j) % TINTS.length] : INK; });
     drawDot($(`#feat-${i}`), t, t.root, { px: 44 });
   });
 }
