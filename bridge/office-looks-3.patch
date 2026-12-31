@@ -1,0 +1,70 @@
+diff --git a/site/ui/dialogs.js b/site/ui/dialogs.js
+index 809f9a5..e055fb4 100644
+--- a/site/ui/dialogs.js
++++ b/site/ui/dialogs.js
+@@ -18,7 +18,7 @@ import * as SC from "../engine/scene.js";
+ import { $, ICON, avatar, usd, plural, clip, toast, confirm, download, shrink } from "./kit.js";
+ import * as Wear from "../place/wear.js";
+ import { makeMe } from "./me.js";
+-import { makeLooks, wornHtml } from "./looks.js";
++import { makeLooks, wornHtml, rewear } from "./looks.js";
+ 
+ const COLOURS = ["Rust", "Blue", "Green", "Violet", "Magenta", "Teal", "Ochre", "Slate"];
+ const KINDS = [["venice", "Venice"], ["openrouter", "OpenRouter"], ["openai", "OpenAI"], ["custom", "Another"]];
+@@ -288,7 +288,7 @@ export function makeDialogs(A) {
+   }
+   /** how they look in the building, and a way to change it */
+   const bodyHtml = (p) => `<h3>In the building</h3>${wornHtml(esc, p.id, Wear.wears(p.id), `How ${nameOf(p)} looks there`)}`;
+-  const paintBody = (id) => { if (id === "you") return Me.paint(); const el = document.getElementById("bodypick"), p = O.personaOf(S(), id); if (el && p) el.innerHTML = bodyHtml(p); };
++  const paintBody = (id) => { if (id === "you") return Me.paint(); const el = document.getElementById("bodypick"), p = O.personaOf(S(), id); if (el && p) rewear(el, () => { el.innerHTML = bodyHtml(p); }); };
+   const paintMem = (id) => { const el = document.getElementById("mem"), p = O.personaOf(S(), id); if (el && p) el.innerHTML = memHtml(p); };
+   function talk(id) {
+     const s = S(), p = O.personaOf(s, id);
+diff --git a/site/ui/looks.js b/site/ui/looks.js
+index 95cc324..827f181 100644
+--- a/site/ui/looks.js
++++ b/site/ui/looks.js
+@@ -38,6 +38,9 @@ export function makeLooks({ who, changed }) {
+   };
+ }
+ 
++/** draws that again, and stays on its button if that's where you were */
++export function rewear(el, draw) { const on = !!el && el.contains(document.activeElement); draw(); const b = on && document.querySelector('dialog[open] [data-act="looks"]'); if (b) b.focus(); }
++
+ /** what somebody wears now, and the way to change it, for the dialogs about them and about you. key: theirs in the wardrobe; small: a line under its name */
+ export function wornHtml(esc, key, body, small) {
+   const src = Wear.wholeOf(body);
+diff --git a/site/ui/me.js b/site/ui/me.js
+index bc4bc6e..bcb1405 100644
+--- a/site/ui/me.js
++++ b/site/ui/me.js
+@@ -6,7 +6,7 @@ import { roleOf, briefOf } from "../lib/store.js";
+ import { esc } from "../lib/md.js";
+ import { $, ICON, toast, confirm, shrink } from "./kit.js";
+ import * as Wear from "../place/wear.js";
+-import { wornHtml } from "./looks.js";
++import { wornHtml, rewear } from "./looks.js";
+ 
+ /** A: what the page lends the dialogs (dialogs.js): the store, the runner, the room you're in, a way to draw again */
+ export function makeMe(A) {
+@@ -74,5 +74,5 @@ export function makeMe(A) {
+     if (f && edit) { try { edit.portrait = await shrink(f, 256, 0.84); $("me-face").innerHTML = face("lg", { id: "", name: "?", portrait: edit.portrait }); } catch { toast("That picture couldn't be read"); } }
+     return true;
+   }
+-  return { open, role, face, keyFor, handle, submit, change, paint: () => { if ($("dlg-me").open && !edit) draw(); } };
++  return { open, role, face, keyFor, handle, submit, change, paint: () => { if ($("dlg-me").open && !edit) rewear($("mebody"), draw); } };
+ }
+diff --git a/test/e2e.mjs b/test/e2e.mjs
+index bdbc240..8b3d3ac 100644
+--- a/test/e2e.mjs
++++ b/test/e2e.mjs
+@@ -309,8 +309,7 @@ await page.keyboard.press("Enter"); await page.keyboard.press("Enter");
+ await until("Odile as Eugenia", () => JSON.parse(localStorage.getItem("backoffice.bodies.v1")).wears.odile === "eugenia");
+ check("the look you pick is theirs, and their card says so", (await text("#bodypick b")) === "Eugenia", await text("#bodypick"));
+ await page.keyboard.press("Escape");
+-await until("back on their card", () => !document.getElementById("dlg-looks").open && document.getElementById("dlg-persona").open);
+-check("back on the button you came from", await page.evaluate(() => document.activeElement.dataset.act === "looks"));
++await until("back on their card, on the button you came from", () => !document.getElementById("dlg-looks").open && document.getElementById("dlg-persona").open && document.activeElement.dataset.act === "looks");
+ await page.keyboard.press("Escape");
+ await until("back in the room", () => !document.querySelector("dialog[open]"));
+ 
