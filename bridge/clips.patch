@@ -1,0 +1,619 @@
+diff --git a/OWNER.md b/OWNER.md
+index 6589cff..9d9a0d9 100644
+--- a/OWNER.md
++++ b/OWNER.md
+@@ -114,6 +114,14 @@ and not affiliated with it.
+    `autocomplete` says, unless its name or id also has "search" in it: that's why those boxes are called `called-search` and so
+    on (tests/typing.test.mjs goes by Safari's rules).
+ 
++15. **Clips float.** The human owner's next step from the stage, on 2026-12-31. A link under every clip, and a button in the
++   big view, send it to the phone's or the browser's own floating player, which stays over other apps. An iPhone has that in
++   its browsers and not for an app on the home screen (it claims to: WebKit bug 303885, still open in Safari 27.3), and
++   Firefox has none a page can ask for: there it plays small in a corner of Havre (`corner.js`, shared with the stage).
++   Either way it goes on through redraws, other chats, scenes and the list, until it's closed, brought back or another clip
++   is played. There's still one `<video>` on the page (ui.js says why); a scene's clip is played by the page around the scene,
++   since the scene's frame goes when you leave it.
++
+ ## The next moves
+ 
+ Cards live in teahubxyz/time with titles starting "Havre:". In order:
+diff --git a/app.js b/app.js
+index 1d32296..3760180 100644
+--- a/app.js
++++ b/app.js
+@@ -9,7 +9,7 @@ import * as W from "./workflows.js";
+ import * as B from "./backup.js";
+ import { zip, unzip, isZip } from "./zip.js";
+ import { Venice, VeniceError, isGatewayKey, passing, refundWords, orStop } from "./venice.js";
+-import { $, $$, h, byTouch, enterSends, keepKeys, slashed, linkish, toast, copied, mdInto, tools, gone, clipEl, clipTile, framePicker, momentOf, audioEl, saveLink, EXT, choices, release, hush, keepPlaying, doneDrawing, mediaEl as storedEl } from "./ui.js";
++import { $, $$, h, byTouch, enterSends, keepKeys, slashed, linkish, toast, copied, mdInto, tools, gone, clipEl, clipTile, floatLink, floatClip, floats, forget, framePicker, momentOf, audioEl, saveLink, EXT, choices, release, hush, keepPlaying, doneDrawing, mediaEl as storedEl } from "./ui.js";
+ import * as P from "./picker.js";
+ import * as ME from "./me.js";
+ import * as X from "./react.js";
+@@ -557,7 +557,7 @@ async function mediaInUse() {
+ async function sweepMedia() { try { await M.keepOnly(await mediaInUse()); } catch { /* next time */ } }
+ /** the files of photos and clips you deleted, gone now, but for one something else still points at (a scene made from the chat) */
+ async function dropFiles(ids) {
+-  try { const keep = await mediaInUse(); await M.remove(ids.filter((id) => id && !keep.has(id))); } catch { sweepSoon(); }
++  try { const keep = await mediaInUse(), dead = ids.filter((id) => id && !keep.has(id)); forget(dead); await M.remove(dead); } catch { sweepSoon(); }
+ }
+ function uniqueId(base) {
+   let id = base, n = 2;
+@@ -1393,6 +1393,23 @@ function renderGallery() {
+       h("button", { type: "button", class: "btn danger", text: `Delete${n ? " " + n : ""}`, disabled: !n || null, onclick: () => deleteMany(items.filter((x) => galPick.has(x.m.id))) }));
+   } else bar.textContent = "";
+ }
++// ---------- a clip that floats (ui.js) ----------
++Object.assign(floats, {
++  /** over what's being said, or the list, and never on what's above or under it. (An iPhone's keyboard leaves less of the page to be seen) */
++  area() {
++    const e = window.visualViewport, top = e ? e.offsetTop : 0, end = top + (e ? e.height : innerHeight), seen = (x) => !!x && x.getClientRects().length > 0, f = $("#sceneframe"), log = $("#log");
++    let r = { left: 0, right: innerWidth, top: top + 64, bottom: end - 84 };
++    if (seen(f)) try { const a = f.getBoundingClientRect(), b = f.contentDocument.querySelector("#lines").getBoundingClientRect(); if (b.height) r = { left: a.left + b.left, right: a.left + b.right, top: a.top + b.top, bottom: a.top + b.bottom }; } catch { /* still opening */ } else if (seen(log)) r = log.getBoundingClientRect();
++    return { left: r.left, right: r.right, top: Math.max(r.top, top + 4), bottom: Math.min(r.bottom, end - 76) };
++  },
++  /** to where it is: its message in its chat, or its scene */
++  async find(id) {
++    const has = (x) => !!x && !!x.media && x.media.id === id;
++    for (const t of Object.values(S.threads)) { const m = t.msgs.find(has); if (m) return showInChat(t, m); }
++    const s = scenesNow().find((x) => x.lines.some(has)); if (s) return openScene(s.id);
++    const older = await M.allOlder().catch(() => ({})); for (const [k, msgs] of Object.entries(older || {})) { const m = (msgs || []).find(has); if (m && S.threads[k]) return showInChat(S.threads[k], m); }
++  },
++});
+ /** go to a photo or clip in its chat */
+ // ---------- a photo or clip, big, with what you can do with it (from the gallery, or a tap on one in the chat) ----------
+ let view = null;                                              // { items: [{ m, t }], i, from: "gallery" | "chat" }
+@@ -1457,6 +1474,7 @@ function renderViewer() {
+     view.pick ? frameForm(t, m) : view.restyle ? restyleForm(t, m) : view.extend ? extendForm(t, m) : view.edit != null && !clip ? editForm(t, m) : h("div", { class: "vacts" },
+       md.frame && real ? btn("Make the next clip", () => { d.close(); clipFrom(t, m); }, { cls: "solid" }) : null,
+       clip && real && S.key ? btn("Next clip", () => takeFrame(t, m, clipFrom), { cls: "solid" }) : null,
++      clip ? btn("Float", () => floatClip(view.shown.el).then(() => d.close())) : null,
+       clip ? btn("Grab a frame", () => pickFrame(momentOf(md.id))) : null,
+       view.from !== "chat" ? btn("Show in chat", () => showInChat(t, m)) : null,
+       !clip && S.key ? btn("Edit", () => { view.status = ""; view.edit = ""; renderViewer(); const i = $("#vedit"); if (i) i.focus(); }) : null,
+@@ -2545,6 +2563,7 @@ const ofWhom = (md, what) => (Array.isArray(md.of) && md.of.length > 1
+ function mediaLine(c, m) {
+   const me = m.role === "user", md = m.media || {};
+   const said = h("div", { class: "said" });
++  let el;                                                     // the clip
+   const base = `${C.slugify(c.name)}-${md.kind || "file"}`;
+   const cost = (bits) => h("span", { class: "cap" }, bits.filter(Boolean).join(" · ") + " · ", saveLink(md.id, base));
+   if (md.kind === "photo" || md.kind === "photo-in") {
+@@ -2569,16 +2588,16 @@ function mediaLine(c, m) {
+     // a clip this browser couldn't download: it plays from Venice's link until the link lapses
+     const live = md.url && Date.now() < (md.until || 0) && /^https:\/\/private-share\.venice\.ai\//.test(md.url);
+     if (!live) said.append(gone("clip"));
+-    else said.append(clipEl("", { shot: md.shot, src: md.url }),
++    else said.append(el = clipEl("", { shot: md.shot, src: md.url }),
+       h("span", { class: "cap" }, ["clip", md.model, md.price != null && A.usd(md.price), md.adult && "18+", "venice keeps it for a day"].filter(Boolean).join(" · ") + " · ",
+-        h("a", { href: md.url, target: "_blank", rel: "noopener noreferrer", text: "open it to save it" })));
++        h("a", { href: md.url, target: "_blank", rel: "noopener noreferrer", text: "open it to save it" })), h("p", { class: "mono" }, floatLink(el)));
+   } else if (md.kind === "clip") {
+     const [loaded, before] = follow();
+-    said.append(clipEl(md.id, { shot: md.shot, loaded, before }));
++    said.append(el = clipEl(md.id, { shot: md.shot, loaded, before }));
+     said.append(cost(md.mine ? ["your clip"] : [ofWhom(md, "clip"), md.model, md.price != null && A.usd(md.price), md.adult && "18+"]));
+-    if (!c.plain) said.append(h("p", { class: "mono" }, linkish("next clip", () => nextClip(thread(), m), { "aria-label": "Make a clip that goes on from this one", title: "a new clip that starts on this one's last frame" }), " / ",
+-      linkish("grab a frame", () => grabFrame(thread(), m), { "aria-label": "A photo from any moment of this clip", title: "a photo from any moment of it, to keep or work on" }), " / ",
+-      linkish("more", () => openHere(thread(), m), { "aria-label": "Extend, restyle and more", title: "extend it, restyle it, save or delete it" })));
++    said.append(h("p", { class: "mono" }, ...slashed([floatLink(el), ...(c.plain ? [] : [linkish("next clip", () => nextClip(thread(), m), { "aria-label": "Make a clip that goes on from this one", title: "a new clip that starts on this one's last frame" }),
++      linkish("grab a frame", () => grabFrame(thread(), m), { "aria-label": "A photo from any moment of this clip", title: "a photo from any moment of it, to keep or work on" }),
++      linkish("more", () => openHere(thread(), m), { "aria-label": "Extend, restyle and more", title: "extend it, restyle it, save or delete it" })])])));
+   } else if (md.kind === "voice-in") {
+     said.append(audioEl(md.id));
+   }
+diff --git a/corner.js b/corner.js
+new file mode 100644
+index 0000000..242752c
+--- /dev/null
++++ b/corner.js
+@@ -0,0 +1,20 @@
++// corner.js: something small in a corner of the page, over whatever else is there, that a finger or a mouse takes to another corner.
++// The stage does it with itself (stage/float.js), and a chat with a clip (ui.js)
++/** where a thing of size s goes in area r, for corner c ("tl", "tr", "bl", "br") */
++export const cornerAt = (r, s, c, gap = 10) => ({ x: Math.round(c[1] === "l" ? r.left + gap : Math.max(r.left + gap, r.right - gap - s.w)), y: Math.round(c[0] === "t" ? r.top + gap : Math.max(r.top + gap, r.bottom - gap - s.h)) });
++/** the corner it's nearest to, let go at x, y */
++export const cornerBy = (r, s, x, y) => (y + s.h / 2 < (r.top + r.bottom) / 2 ? "t" : "b") + (x + s.w / 2 < (r.left + r.right) / 2 ? "l" : "r");
++
++export class Corner {
++  /** box: what's small (position: fixed, at 0, 0). grip: where it's held, a button. on: { area(): where it may be, size(area): { w, h }, placed(), keep(corner): it was taken there, tap(): pressed, not moved } */
++  constructor(box, grip, corner, on) {
++    Object.assign(this, { box, grip, corner, on, at: { x: 0, y: 0 }, size: { w: 0, h: 0 }, from: null }); let moved = 0; const s = box.style;
++    grip.addEventListener("pointerdown", (e) => { try { grip.setPointerCapture(e.pointerId); } catch { /* then only while it's over it */ } this.from = { x: e.clientX - this.at.x, y: e.clientY - this.at.y, ax: e.clientX, ay: e.clientY }; moved = 0; });
++    grip.addEventListener("pointermove", (e) => { const f = this.from; if (!f) return; moved = Math.max(moved, Math.hypot(e.clientX - f.ax, e.clientY - f.ay)); if (moved > 6) { s.transition = "none"; this.put({ x: e.clientX - f.x, y: e.clientY - f.y }); } });
++    const up = () => { if (!this.from) return; this.from = null; s.transition = ""; if (moved > 6) { this.corner = cornerBy(on.area(), this.size, this.at.x, this.at.y); this.place(); on.keep(this.corner); } };
++    grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up); grip.addEventListener("click", () => { if (moved <= 6) on.tap(); moved = 0; });
++  }
++  put(p) { this.at = p; this.box.style.transform = `translate(${p.x}px, ${p.y}px)`; }
++  /** in its corner, whatever the page's size is now (not from under the finger that's moving it) */
++  place() { if (this.from) return; const r = this.on.area(); this.size = this.on.size(r); this.box.style.width = this.size.w + "px"; this.box.style.height = this.size.h + "px"; this.put(cornerAt(r, this.size, this.corner)); if (this.on.placed) this.on.placed(); }
++}
+diff --git a/look.css b/look.css
+index 40e3fcb..a66a282 100644
+--- a/look.css
++++ b/look.css
+@@ -779,10 +779,33 @@ havre-proposal .pprice { margin: 2px 0 8px; font-size: 12.5px; color: var(--dim)
+   font: 14px/1.4 var(--ui); text-align: center; cursor: default; }
+ .clip .cfail .linkish, #chat .line .clip .cfail .linkish { padding: 6px 4px; color: #fff; }
+ .clip .cfail small { font-size: 11.5px; opacity: .65; overflow-wrap: anywhere; }
++/* its player is somewhere else: floating, and this brings it back */
++.clip .cback { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; border: 0; background: rgba(12, 13, 17, .62); color: #fff;
++  font: 600 14px/1.3 var(--ui); cursor: pointer; }
++.clip .cback .glyph, .cfbtn .glyph { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
++.clip .cback:focus-visible { outline: 2px solid #fff; outline-offset: -5px; border-radius: 16px; }
++/* a clip floating in a corner of Havre, where the phone won't float it itself (ui.js) */
++.cfloat { position: fixed; left: 0; top: 0; z-index: 25; overflow: hidden; border-radius: 16px; background: #000; line-height: 0; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 0 0 2px rgba(12, 13, 17, .2), 0 12px 32px rgba(0, 0, 0, .34);
++  transition: transform .24s cubic-bezier(.2, .8, .3, 1); }
++.cfloat video { display: block; width: 100%; height: 100%; object-fit: contain; }
++.cfgrip { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; touch-action: none; cursor: grab; }
++.cfgrip:active { cursor: grabbing; }
++.cfgrip:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
++.cfloat.paused .cfgrip::before { content: ""; position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgba(12, 13, 17, .58); }
++.cfloat.paused .cfgrip::after { content: ""; position: absolute; left: 50%; top: 50%; margin: -10px 0 0 -5px; border: solid transparent; border-width: 10px 0 10px 15px; border-left-color: #fff; }
++.cfbtn { position: absolute; top: 6px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgba(12, 13, 17, .6); color: #fff; cursor: pointer; }
++.cfbtn::after { content: ""; position: absolute; inset: -6px; }      /* (a finger's size) */
++.cfbtn.shut { left: 6px; }
++.cfbtn.place { right: 6px; }
++.cfbtn:hover { background: rgba(12, 13, 17, .84); }
++.cfbtn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
++.cshelf { position: fixed; left: 0; top: 0; z-index: -1; width: 2px; height: 2px; overflow: hidden; opacity: .01; pointer-events: none; }
++.cshelf video { display: block; width: 100%; height: 100%; }
++@media (prefers-reduced-motion: reduce) { .cfloat { transition: none; } }
+ /* big, in the viewer: it has the whole stage, so the player's controls do too */
+ .viewer .vstage .clip { flex: 1 1 0; align-self: stretch; display: flex; align-items: center; justify-content: center; width: auto; min-width: 0; max-width: none; aspect-ratio: auto; border-radius: 10px; background: none; }
+ .viewer .vstage .clip .still { position: static; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
+-.viewer .vstage .clip.on .still { visibility: hidden; }
++.viewer .vstage .clip.on:not(.away) .still { visibility: hidden; }
+ .viewer .vstage .clip video { background: none; }
+ 
+ /* ---------- from a round of checks on small phones, in the dark and with long names ---------- */
+diff --git a/scene/app.js b/scene/app.js
+index 2849e91..17b559b 100644
+--- a/scene/app.js
++++ b/scene/app.js
+@@ -12,7 +12,7 @@ import * as M from "../media.js";
+ import { Venice, VeniceError, passing, refundWords, orStop } from "../venice.js";
+ import * as SELF from "../self.js";                            // what Havre is, their own sheet, and asking to change it
+ import "../menu.js";                                         // a line's menu: long press, right-click, the ⋯ on hover
+-import { $, h, enterSends, keepKeys, slashed, linkish, toast, copied, mdInto, tools, mediaEl, clipEl, framePicker, momentOf, release, keepPlaying, doneDrawing, audioEl, saveLink, gone, choices } from "../ui.js";
++import { $, h, enterSends, keepKeys, slashed, linkish, toast, copied, mdInto, tools, mediaEl, clipEl, floatLink, floatClip, framePicker, momentOf, release, keepPlaying, doneDrawing, audioEl, saveLink, gone, choices } from "../ui.js";
+ 
+ const store = (kind) => ({
+   get(k, d) { try { const v = window[kind].getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+@@ -820,6 +820,7 @@ const slugOf = (m) => C.slugify((m && m.name) || "scene");
+ /** an image or a clip that arrives after the lines are drawn keeps you at the end, if you were there */
+ const followed = () => { const near = atEnd(); return () => { if (near) scrollEnd(true); }; };
+ function mediaInto(said, l, m) {
++  let el;                                                      // the clip
+   const md = l.media, cost = (bits) => h("span", { class: "cap" }, bits.filter(Boolean).join(" · ") + " · ", saveLink(md.id, `${slugOf(m)}-${md.kind}`));
+   if (md.kind === "photo-in" || md.kind === "photo") {
+     said.append(h("figure", { class: "pic", onclick: () => openView(l) }, mediaEl("img", md.id, { alt: md.kind === "photo" ? `A photo from ${m ? m.name : "them"}${md.shot ? ": " + md.shot : ""}` : "Your photo",
+@@ -830,13 +831,13 @@ function mediaInto(said, l, m) {
+   } else if (md.kind === "clip" && !md.id) {
+     // a clip this browser couldn't download: it plays from Venice's link until the link lapses
+     const live = md.url && Date.now() < (md.until || 0) && /^https:\/\/private-share\.venice\.ai\//.test(md.url);
+-    said.append(live ? clipEl("", { shot: md.shot, src: md.url }) : gone("clip"));
++    said.append(live ? el = clipEl("", { shot: md.shot, src: md.url }) : gone("clip"));
+     if (live) said.append(h("span", { class: "cap" }, ["clip", md.model, md.price != null && A.usd(md.price), "venice keeps it for a day"].filter(Boolean).join(" · ") + " · ",
+-      h("a", { href: md.url, target: "_blank", rel: "noopener noreferrer", text: "open it to save it" })));
++      h("a", { href: md.url, target: "_blank", rel: "noopener noreferrer", text: "open it to save it" })), h("p", { class: "mono" }, floatLink(el)));
+   } else if (md.kind === "clip") {
+-    said.append(clipEl(md.id, { shot: md.shot, loaded: followed() }),
++    said.append(el = clipEl(md.id, { shot: md.shot, loaded: followed() }),
+       cost([ofWhom(md, "clip"), md.model, md.price != null && A.usd(md.price)]),
+-      h("p", { class: "mono" }, linkish("next clip", () => nextClip(l), { "aria-label": "Make a clip that goes on from this one", title: "a new clip that starts on this one's last frame" }), " / ",
++      h("p", { class: "mono" }, floatLink(el), " / ", linkish("next clip", () => nextClip(l), { "aria-label": "Make a clip that goes on from this one", title: "a new clip that starts on this one's last frame" }), " / ",
+         linkish("grab a frame", () => { const at = momentOf(l.media.id); openView(l); pickFrame(at); }, { "aria-label": "A photo from any moment of this clip", title: "a photo from any moment of it, to keep or work on" }), " / ",
+         linkish("more", () => openView(l), { "aria-label": "Restyle and more", title: "restyle it, save or delete it" })));
+   } else if (md.kind === "voice-in") said.append(audioEl(md.id, followed()));
+@@ -1296,6 +1297,7 @@ function drawView() {
+   const panel = sv.pick ? frameForm(l, cast) : sv.mode ? workForm(clip) : h("div", { class: "vacts" },
+     md.frame && cast ? btn("Make the next clip", () => { d.close(); clipFrom(l); }, "solid") : null,
+     clip && cast ? btn("Next clip", () => takeFrame(l, clipFrom), "solid") : null,
++    clip ? btn("Float", () => floatClip(sv.shown.el).then(() => d.close())) : null,
+     clip ? btn("Grab a frame", () => pickFrame(momentOf(md.id))) : null,
+     !clip && key ? btn("Edit", () => { Object.assign(sv, { mode: "edit", status: "" }); drawView(); const e = $("#svtext"); if (e) e.focus(); }) : null,
+     key ? btn("Restyle", () => { Object.assign(sv, { mode: "restyle", status: "" }); drawView(); }) : null,
+diff --git a/scene/index.html b/scene/index.html
+index 1cf2adb..d7337b0 100644
+--- a/scene/index.html
++++ b/scene/index.html
+@@ -24,7 +24,7 @@
+ <link rel="stylesheet" href="scene.css">
+ <link rel="stylesheet" href="../look.css">
+ <script type="module" src="app.js"></script>
+-<script src="../update.js" defer data-files="./ app.js scene.css ../style.css ../look.css ../menu.js ../self.js ../ui.js ../picker.js ../me.js ../scene.js ../casting.js ../card.js ../venice.js ../memory.js ../md.js ../abilities.js ../media.js ../theme.js"></script>
++<script src="../update.js" defer data-files="./ app.js scene.css ../style.css ../look.css ../menu.js ../self.js ../ui.js ../corner.js ../picker.js ../me.js ../scene.js ../casting.js ../card.js ../venice.js ../memory.js ../md.js ../abilities.js ../media.js ../theme.js"></script>
+ </head>
+ <body>
+ <header class="mast" id="top">
+diff --git a/stage/float.js b/stage/float.js
+index c1eb7c9..1ccb9ec 100644
+--- a/stage/float.js
++++ b/stage/float.js
+@@ -4,6 +4,9 @@
+ //   "video"   Safari on a Mac and Chrome on Android only let videos do that, so there it's filmed, words and all
+ //   "page"    anywhere else it floats over the script. (An iPhone is one of those: iOS keeps the GPU from an app that isn't in
+ //             front, so out there a film of the stage would stand still)
++import { Corner } from "../corner.js";
++export { cornerAt, cornerBy } from "../corner.js";
++
+ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+ /** the window that can open another: this one, or the one this page is framed in, when that's Havre as well */
+ const outer = () => { try { return window.top.document ? window.top : window; } catch { return window; } };
+@@ -13,11 +16,6 @@ export function wayOf(w = outer(), nav = navigator, doc = document) {
+   if (w.documentPictureInPicture) return "window"; const apple = /iP(hone|ad|od)/.test(nav.platform) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1), V = w.HTMLVideoElement, C = w.HTMLCanvasElement;
+   return !apple && doc.pictureInPictureEnabled && V && V.prototype.requestPictureInPicture && C.prototype.captureStream ? "video" : "page";
+ }
+-/** where a picture of size s goes in area r, for corner c ("tl", "tr", "bl", "br") */
+-export const cornerAt = (r, s, c, gap = 10) => ({ x: Math.round(c[1] === "l" ? r.left + gap : Math.max(r.left + gap, r.right - gap - s.w)), y: Math.round(c[0] === "t" ? r.top + gap : Math.max(r.top + gap, r.bottom - gap - s.h)) });
+-/** the corner it's nearest to, let go at x, y */
+-export const cornerBy = (r, s, x, y) => (y + s.h / 2 < (r.top + r.bottom) / 2 ? "t" : "b") + (x + s.w / 2 < (r.left + r.right) / 2 ? "l" : "r");
+-
+ /** the page's styles, in the other window: as they were read here, so they're there at once and need no net; where that can't be done, the files */
+ async function styled(w) {
+   const d = w.document; try { d.adoptedStyleSheets = [...document.styleSheets].map((s) => { const c = new w.CSSStyleSheet({ baseURL: s.href || document.baseURI, media: s.media.mediaText }); c.replaceSync([...s.cssRules].map((r) => r.cssText).join("\n")); return c; }); return; } catch (e) { console.warn("the small window asks for its styles:", e); }
+@@ -88,13 +86,12 @@ export class Float {
+ 
+   // ---------- small, over the script ----------
+   page() {
+-    this.how = "page"; const g = (this.grab = document.createElement("button")), s = this.box.style; g.type = "button"; g.className = "fgrab"; g.setAttribute("aria-label", "make the stage big again; drag to move it"); this.box.append(g); let from = null, moved = 0;
+-    g.addEventListener("pointerdown", (e) => { g.setPointerCapture(e.pointerId); from = { x: e.clientX - this.at.x, y: e.clientY - this.at.y, ax: e.clientX, ay: e.clientY }; moved = 0; });
+-    g.addEventListener("pointermove", (e) => { if (!from) return; moved = Math.max(moved, Math.hypot(e.clientX - from.ax, e.clientY - from.ay)); if (moved > 6) { s.transition = "none"; this.put({ x: e.clientX - from.x, y: e.clientY - from.y }); } });
+-    const up = () => { if (!from) return; from = null; s.transition = ""; if (moved > 6) { this.corner = cornerBy(this.on.area(), this.size, this.at.x, this.at.y); this.place(); this.on.keep(this.corner); } }; g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up); g.addEventListener("click", () => { if (moved <= 6) this.on.tap(); moved = 0; });
++    this.how = "page"; const g = (this.grab = document.createElement("button")); g.type = "button"; g.className = "fgrab"; g.setAttribute("aria-label", "make the stage big again; drag to move it"); this.box.append(g);
++    this.small = new Corner(this.box, g, this.corner, { area: this.on.area, tap: () => this.on.tap(), keep: (c) => { this.corner = c; this.on.keep(c); },
++      size: (r) => { const w = Math.round(clamp(Math.min((r.right - r.left) * 0.46, (r.bottom - r.top) * 0.9), 150, 300)); return { w, h: Math.round(w / 1.5) }; },
++      placed: () => { const top = this.small.corner[0] === "t", h = this.small.size.h + 20; this.over = { top: top ? h : 0, bottom: top ? 0 : h }; for (const [k, v] of [["--ft", this.over.top], ["--fb", this.over.bottom]]) document.body.style.setProperty(k, v + "px"); } });
+     this.on.moved("page"); this.place();
+   }
+-  put(p) { this.at = p; this.box.style.transform = `translate(${p.x}px, ${p.y}px)`; }
+   /** in its corner, whatever the page's size is now. over: how much of the script it's in front of, at the top and at the bottom */
+-  place() { if (this.how !== "page") return; const r = this.on.area(), w = Math.round(clamp(Math.min((r.right - r.left) * 0.46, (r.bottom - r.top) * 0.9), 150, 300)); this.size = { w, h: Math.round(w / 1.5) }; this.box.style.width = w + "px"; this.box.style.height = this.size.h + "px"; this.put(cornerAt(r, this.size, this.corner)); const top = this.corner[0] === "t", h = this.size.h + 20; this.over = { top: top ? h : 0, bottom: top ? 0 : h }; for (const [k, v] of [["--ft", this.over.top], ["--fb", this.over.bottom]]) document.body.style.setProperty(k, v + "px"); }
++  place() { if (this.how === "page") this.small.place(); }
+ }
+diff --git a/stage/index.html b/stage/index.html
+index 046e5e1..adf4040 100644
+--- a/stage/index.html
++++ b/stage/index.html
+@@ -34,7 +34,7 @@
+ <link rel="modulepreload" href="show.js">
+ <link rel="modulepreload" href="lib/three.js">
+ <script type="module" src="app.js"></script>
+-<script src="../update.js" defer data-files="./ app.js stage.css picker.css picker.js roster.js roster/roster.json lighten.js fit.js float.js beat.js show.js plot.js set.js actor.js moves.js bodies.js live.js share.js murmur.js voices.js sample.js ../style.css ../look.css ../scene.js ../casting.js ../me.js ../card.js ../venice.js ../theme.js"></script>
++<script src="../update.js" defer data-files="./ app.js stage.css picker.css picker.js roster.js roster/roster.json lighten.js fit.js float.js ../corner.js beat.js show.js plot.js set.js actor.js moves.js bodies.js live.js share.js murmur.js voices.js sample.js ../style.css ../look.css ../scene.js ../casting.js ../me.js ../card.js ../venice.js ../theme.js"></script>
+ </head>
+ <body class="stagepage nobody">
+ <h1 class="vh">The stage: Havre scenes, acted out</h1>
+diff --git a/sw.js b/sw.js
+index 57288b3..e160eb7 100644
+--- a/sw.js
++++ b/sw.js
+@@ -2,8 +2,8 @@
+ // The page and its code (html, js, css, json and other text) are fetched network-first: fresh whenever there's a network,
+ // the cached copy offline, so a deploy never runs a new page against old scripts. Images, icons and fonts come from the
+ // cache first and are refreshed in the background. Bump CACHE when the SHELL list changes.
+-const CACHE = "havre-v62";
+-const SHELL = ["./", "app.js", "style.css", "look.css", "menu.js", "move.js", "self.js", "me.js", "oops.js", "workflows.js", "abilities.js", "card.js", "venice.js", "memory.js", "threads.js", "media.js", "backup.js", "zip.js", "theme.js", "split.js", "md.js", "scene.js", "casting.js", "ui.js", "picker.js", "react.js", "emoji.js", "scene/", "scene/app.js", "scene/scene.css", "frames.js", "purify.js", "frame.html", "tinyos-card.js", "tabbrowser-card.js", "tabbrowser-worker.js", "update.js", "sw-register.js", "cast/index.js", "manifest.webmanifest", "favicon.svg", "icon-180.png", "icon-192.png", "icon-512.png", "icon-512-maskable.png"];
++const CACHE = "havre-v63";
++const SHELL = ["./", "app.js", "style.css", "look.css", "menu.js", "move.js", "self.js", "me.js", "oops.js", "workflows.js", "abilities.js", "card.js", "venice.js", "memory.js", "threads.js", "media.js", "backup.js", "zip.js", "theme.js", "split.js", "md.js", "scene.js", "casting.js", "ui.js", "corner.js", "picker.js", "react.js", "emoji.js", "scene/", "scene/app.js", "scene/scene.css", "frames.js", "purify.js", "frame.html", "tinyos-card.js", "tabbrowser-card.js", "tabbrowser-worker.js", "update.js", "sw-register.js", "cast/index.js", "manifest.webmanifest", "favicon.svg", "icon-180.png", "icon-192.png", "icon-512.png", "icon-512-maskable.png"];
+ const SKIP = ["tinyos/", "tabbrowser/"]; // paths under these (relative to this file) are left to the network
+ const CODE = /(\/|\.(html?|m?js|css|json|webmanifest|md|txt|b64|xml))$/i;
+ const SCOPE = new URL("./", self.location).href;
+diff --git a/tests/clips.test.mjs b/tests/clips.test.mjs
+new file mode 100644
+index 0000000..0339a79
+--- /dev/null
++++ b/tests/clips.test.mjs
+@@ -0,0 +1,32 @@
++// a clip that floats (ui.js), and the corner it and the stage share (corner.js)
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import { Corner, cornerAt, cornerBy } from "../corner.js";
++
++const at = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
++/** a button or a box, as far as Corner goes */
++const thing = () => { const on = {}; return { style: {}, on, addEventListener: (e, f) => { on[e] = f; }, setPointerCapture() {} }; };
++
++test("something small goes to the corner it's let go nearest to, and a press that doesn't move is a tap", () => {
++  const box = thing(), grip = thing(), area = { left: 0, right: 390, top: 60, bottom: 760 }, kept = []; let taps = 0;
++  const c = new Corner(box, grip, "tr", { area: () => area, size: () => ({ w: 115, h: 205 }), keep: (x) => kept.push(x), tap: () => { taps++; } });
++  c.place(); assert.equal(box.style.transform, "translate(265px, 70px)"); assert.equal(box.style.width, "115px");
++  const ev = (x, y) => ({ pointerId: 1, clientX: x, clientY: y });
++  grip.on.pointerdown(ev(300, 150)); grip.on.pointermove(ev(302, 152)); grip.on.pointerup(ev(302, 152)); grip.on.click(); assert.equal(taps, 1); assert.deepEqual(kept, []);
++  grip.on.pointerdown(ev(300, 150)); grip.on.pointermove(ev(180, 400)); grip.on.pointermove(ev(60, 640)); c.place(); assert.equal(box.style.transform, "translate(25px, 560px)", "not put back from under the finger");
++  grip.on.pointerup(ev(60, 640)); grip.on.click(); assert.equal(taps, 1, "that was a drag"); assert.deepEqual(kept, ["bl"]); assert.equal(box.style.transform, "translate(10px, 545px)");
++  area.bottom = 420; c.place(); assert.equal(box.style.transform, "translate(10px, 205px)", "a keyboard came up");
++  assert.deepEqual(cornerAt(area, { w: 500, h: 500 }, "br"), { x: 10, y: 70 }, "too big for it: from the top left"); assert.equal(cornerBy(area, c.size, 300, 80), "tr");
++});
++
++test("the corner is kept offline and watched for a new version wherever the clips' code is", () => {
++  for (const [p, list] of [["sw.js", /const SHELL = \[[^\]]*\]/], ["update.js", /: \["\.\/"[^\]]*\]/], ["scene/index.html", /data-files="[^"]*"/]]) { const s = at(p).match(list)[0]; assert.match(s, /ui\.js/, p); assert.match(s, /corner\.js/, p); }
++  assert.match(at("stage/index.html").match(/data-files="[^"]*"/)[0], /corner\.js/, "the stage's");
++});
++
++test("it isn't asked to leave the page where a browser says it may and it can't", () => {
++  // an iPhone's home screen: pictureInPictureEnabled is true there, and only the older question gets the right answer (WebKit bug 303885)
++  const f = at("ui.js").match(/const mayGo = (.*);\n/)[1], mayGo = new Function("document", `return ${f}`)({ pictureInPictureEnabled: true });
++  assert.equal(mayGo({ webkitSupportsPresentationMode: () => false, requestPictureInPicture() {} }), false); assert.equal(mayGo({ webkitSupportsPresentationMode: (m) => m === "picture-in-picture" }), true); assert.equal(mayGo({ requestPictureInPicture() {} }), true); assert.equal(mayGo({}), false, "Firefox");
++});
+diff --git a/ui.js b/ui.js
+index c448d0d..6698d85 100644
+--- a/ui.js
++++ b/ui.js
+@@ -2,6 +2,7 @@
+ // Elements and links, line icons, the clipboard, markdown with a copy button on its code, a word at the top of the
+ // page (the toast), and the tools under a message, which a touch screen keeps behind a ⋯ so they can be big enough
+ // for a thumb. Nothing here knows about cards, chats or scenes.
++import { Corner } from "./corner.js";
+ import * as MD from "./md.js";
+ import * as M from "./media.js";
+ 
+@@ -37,6 +38,8 @@ export const STROKES = {
+   copy: ["M5.5 5.5h7v8h-7z", "M3.5 10.5v-8h7"],
+   done: ["M3.5 8.5l3 3 6-7"],
+   dots: ["M3.5 8h.01", "M8 8h.01", "M12.5 8h.01"],          // (not "more": that's a class of its own in style.css)
++  home: ["M8.5 7.5h-4v-4", "M4.5 7.5l5-5", "M12.5 6v6.5h-9V10"],
++  shut: ["M4.5 4.5l7 7", "M11.5 4.5l-7 7"],
+ };
+ /** a small line drawing for a button: its strokes in currentColor (an SVG, so not through h()) */
+ export function glyph(name, strokes = STROKES[name] || []) {
+@@ -243,6 +246,7 @@ const unwatch = (el) => { seen.delete(el); if (eyes) eyes.unobserve(el); };
+ // <video> on the page goes to the clip you tap, and on to the next.
+ let player = null, on = null, tries = 0, watch = 0;            // on: the clip it's in now
+ let sliding = null;                                            // while it stands still for you to pick a moment (framePicker): { fail, end }
++let afloat = "";                                               // it floats: "out", in a window of its own; "small", in a corner of Havre; "coming", on its way back. Else it plays in its clip
+ const empty = (v) => { v.pause(); v.removeAttribute("src"); v.load(); };
+ /** a clip's box takes the clip's shape (width and height), so nothing moves when its still comes in */
+ function shape(el, w, tall) {
+@@ -264,22 +268,31 @@ function thePlayer() {
+     if (now) on._show(now);
+   });
+   v.addEventListener("loadedmetadata", () => { if (v === player && on && !on._still) shape(on, v.videoWidth, v.videoHeight); });
++  for (const e of ["enterpictureinpicture", "leavepictureinpicture", "webkitpresentationmodechanged"]) v.addEventListener(e, () => { if (v === player && on) wentOrCame(); });
+   return v;
+ }
+ /** let go of the player (its clip shows its still again), and of the sounds in root. root: only what's in there, since
+- * it's about to be drawn again */
++ * it's about to be drawn again. A clip that floats goes on: it was put there to */
+ export function release(root = null) {
+   if (root) for (const a of root.querySelectorAll("audio")) if (a.getAttribute("src")) empty(a);
+   if (!on || (root && !root.contains(on))) return;
++  if (afloat) shelve(root); else drop();
++}
++/** the clip stops, wherever it plays */
++function drop() {
++  if (!on) return;
+   clearTimeout(watch);
+-  on.classList.remove("on");
++  const el = on;
++  land();
++  el.classList.remove("on");
+   on = null;
++  tell(el);
+   if (player) { empty(player); player.remove(); }
+   if (sliding) { sliding.end(); sliding = null; if (player) Object.assign(player, { controls: true, loop: true, muted: false }); }
+ }
+ /** what's playing pauses where it is: its chat is out of sight */
+ export function hush() {
+-  if (on && player && !player.paused) player.pause();
++  if (on && player && !afloat && !player.paused) player.pause();
+   for (const a of $$("audio")) if (!a.paused) a.pause();
+ }
+ /**
+@@ -289,28 +302,29 @@ export function hush() {
+ const held = new Map();
+ export function keepPlaying(root) {
+   doneDrawing();
+-  if (on && root.contains(on)) { if (on.dataset.clip) held.set(on.dataset.clip, on); else release(); }
++  if (on && root.contains(on)) { if (on.dataset.clip) held.set(on.dataset.clip, on); else if (afloat) shelve(root); else drop(); }
+   for (const a of root.querySelectorAll("audio")) if (a.getAttribute("src")) { if (a.paused) empty(a); else held.set(a.dataset.note, a); }
+ }
+ export function doneDrawing() {
+-  for (const el of held.values()) if (el === on) release(); else empty(el);
++  for (const el of held.values()) if (el !== on) empty(el); else if (afloat) shelve(); else drop();
+   held.clear();
+ }
+ /** play a clip where it is. Its address is in hand already as a rule: a phone lets sound start only straight from the tap */
+-function play(el) {
++function play(el, away = false) {
+   const id = el.dataset.clip || "", u = el._src || M.urlNow(id);
+-  if (on !== el) { release(); on = el; }
++  if (on !== el) { drop(); on = el; }
++  if (away) afloat = "out";
+   tries = 0;
+   for (const f of $$(".cfail", el)) f.remove();
+   el.classList.remove("fail");
+   start(el, u);
+   if (!u) M.url(id).then((x) => { if (on === el) begin(el, x); }, () => { if (on === el) failed(el, true); });
+ }
+-const begin = (el, u) => { if (u) start(el, u); else { release(); el.replaceWith(gone("clip")); } };
++const begin = (el, u) => { if (u) start(el, u); else { drop(); el.replaceWith(gone("clip")); } };
+ function start(el, u) {
+   const v = thePlayer(), s = $(".still", el);
+   v.poster = (s && s.getAttribute("src")) || "";
+-  if (v.parentNode !== el) el.append(v);
++  if (afloat) shelve(); else if (v.parentNode !== el) el.append(v);
+   el.classList.add("on");
+   if (!u) { v.load(); return; }                                // (touched in the tap, so it may play when the address comes)
+   v.src = u;
+@@ -322,7 +336,7 @@ function start(el, u) {
+ function stumble() {
+   const el = on, id = el.dataset.clip || "", n = ++tries;
+   clearTimeout(watch);
+-  if (!id || n > 2) return failed(el);
++  if (!id || n > (afloat ? 1 : 2)) return failed(el);
+   if (n === 2) { empty(player); player.remove(); player = null; }
+   M.renew(id).then((u) => { if (on === el) begin(el, u); }, () => { if (on === el) failed(el, true); });
+ }
+@@ -337,7 +351,7 @@ async function codecOf(b) {
+ /** what's shown when it won't: what the phone said, and what can be done */
+ async function failed(el, unread = false) {
+   const id = el.dataset.clip || "", err = player && player.error, code = err ? err.code : 0;
+-  release();
++  drop();
+   let what = "";
+   if (id && !unread) try { const b = await M.get(id); if (b) what = `${b.type || "no type"}${await codecOf(b)}, ${b.size < 1e5 ? `${Math.ceil(b.size / 1024)} KB` : `${(b.size / 1048576).toFixed(1)} MB`}`; } catch { unread = true; }
+   if (on === el) return;                                       // you tried again meanwhile
+@@ -370,6 +384,7 @@ export function clipTile(id, shot = "") {
+  */
+ export function clipEl(id, { shot = "", loaded = null, before = null, src = "" } = {}) {
+   if (id && held.has(id)) { const same = held.get(id); held.delete(id); return same; }
++  if (id && afloat && on.dataset.clip === id && !on.isConnected) return on;      // it floats, and here's its chat again
+   const img = h("img", { class: "still", alt: shot ? "A clip: " + shot : "A clip", decoding: "async", draggable: "false" });
+   const el = h("div", { class: "clip", "data-clip": id || null, title: shot || null }, img,
+     h("button", { type: "button", class: "cplay", "aria-label": shot ? `Play this clip: ${shot}` : "Play this clip" }));
+@@ -385,6 +400,130 @@ export function clipEl(id, { shot = "", loaded = null, before = null, src = "" }
+   if (!now || !now.big) fillStill(img, id, (s) => { if (before) before(); el._show(s); if (loaded) loaded(); });
+   return el;
+ }
++
++// ---------- a clip that floats, while you do something else ----------
++// Where a page may, it's the phone's or the browser's own floating player: over other apps too. An iPhone has it in its
++// browsers and not for an app on the home screen, whatever pictureInPictureEnabled says there (WebKit bug 303885), and
++// Firefox has none a page can ask for. There it's a small player in a corner of Havre. It goes on as you go from chat to
++// chat, till you close it, bring it back or play another. A scene is a page in a frame that goes when you leave it, so
++// what floats from a scene is played by Havre's page around it.
++/** what the page tells us: area(), where a small one may be; find(id), go to where that clip is, in its chat or scene */
++export const floats = { area: () => ({ left: 0, right: innerWidth, top: 60, bottom: innerHeight - 80 }), find: null };
++let nook = "tr", small = null, shelf = null;                   // small: { box, corner, over }, the small one
++const around = () => { try { return window.parent !== window && window.parent.document.getElementById("sceneframe") ? window.parent : null; } catch { return null; } };
++const isOut = (v) => v.webkitPresentationMode === "picture-in-picture" || document.pictureInPictureElement === v;
++const mayGo = (v) => (v.webkitSupportsPresentationMode ? v.webkitSupportsPresentationMode("picture-in-picture") : !!document.pictureInPictureEnabled && !!v.requestPictureInPicture);
++const showing = (el) => !!el && el.isConnected && el.getClientRects().length > 0;
++const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
++/** float it; or, when it does, bring it back. (From a tap: a phone lets it go only then) */
++export async function floatClip(el) {
++  if (afloat && on === el) return home();
++  const page = around();
++  if (page) {
++    const at = on === el && player ? player.currentTime : 0;
++    if (on === el) drop();
++    page.dispatchEvent(new page.CustomEvent("havre:float", { detail: { id: el.dataset.clip || "", src: el._src || "", shot: el.title, at } }));
++    return;
++  }
++  if (on !== el) play(el); else if (player.paused) player.play().catch(() => {});
++  await lift(el);
++}
++globalThis.addEventListener?.("havre:float", ({ detail: { id, src, shot, at } }) => { const el = clipEl(id, { shot, src }); play(el, true); lift(el, at); });
++async function lift(el, at = 0) {
++  const v = player, still = () => v === player && on === el && afloat === "out";
++  afloat = "out"; tell();
++  for (let n = 0; v.readyState < 1 && n < 90; n++) { await pause(100); if (!still()) return; }
++  if (at) v.currentTime = at;
++  try {
++    if (!mayGo(v)) throw new Error("not from here");
++    if (!v.webkitSetPresentationMode) await v.requestPictureInPicture();
++    else {
++      v.webkitSetPresentationMode("picture-in-picture");       // (it says nothing when it won't)
++      for (let n = 0; !isOut(v); n++) { if (n > 15) throw new Error("it stayed"); await pause(100); }
++    }
++    if (!still() && isOut(v)) leave(v);
++  } catch { if (still()) shrink(); }
++}
++/** small, in a corner of the page */
++function shrink() {
++  const v = player, over = new AbortController(), ratio = () => (v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 9 / 16);
++  const grip = h("button", { type: "button", class: "cfgrip", "aria-label": "Play or pause the clip; drag it to another corner" });
++  const box = h("div", { class: "cfloat", role: "group", "aria-label": "A clip, floating" }, v, grip,
++    h("button", { type: "button", class: "cfbtn shut", "aria-label": "Close the clip", title: "close it", onclick: drop }, glyph("shut")),
++    h("button", { type: "button", class: "cfbtn place", "aria-label": "Back to where it was", title: "back to where it was", onclick: () => home() }, glyph("home")));
++  afloat = "small"; v.controls = false; document.body.append(box);
++  const corner = new Corner(box, grip, nook, { area: floats.area, keep: (c) => { nook = c; }, tap: () => { if (v.paused) v.play().catch(() => {}); else v.pause(); },
++    // as big whatever its shape is
++    size: (r) => { const k = Math.max(150, Math.min(250, (r.right - r.left) * 0.5, (r.bottom - r.top) * 0.42)), w = Math.sqrt(k * k * 0.62 * ratio()); return { w: Math.round(w), h: Math.round(w / ratio()) }; } });
++  let was = ""; const place = () => { if (corner.from) return; const r = floats.area(), now = [r.left, r.right, r.top, r.bottom, ratio()].map((n) => n.toFixed(2)).join(); if (now !== was) { was = now; corner.place(); } };
++  const state = () => box.classList.toggle("paused", v.paused), each = setInterval(place, 300);     // (the page around it changes: another chat, the keyboard, the list)
++  over.signal.addEventListener("abort", () => clearInterval(each)); for (const e of ["play", "pause"]) v.addEventListener(e, state, { signal: over.signal });
++  small = { box, over }; place(); state(); tell();
++}
++/** a player whose clip is about to go from the page plays on, out of sight. (Off the page, a browser would stop it.) root: that's going, with all that's in it */
++function shelve(root = null) {
++  const v = player, going = (el) => !el.isConnected || (!!root && root.contains(el));
++  if (v && afloat !== "small" && going(v)) {
++    if (!shelf) shelf = h("div", { class: "cshelf", "aria-hidden": "true" });
++    if (!shelf.isConnected) document.body.append(shelf);
++    shelf.append(v);
++  }
++  const here = going(on) && same().find((el) => !going(el));     // (it was floated from the big view, say, and it's in the chat too)
++  if (here) take(here); else tell();
++}
++/** the same clip wherever it's drawn on this page */
++const same = () => (on.dataset.clip ? $$(".clip[data-clip]").filter((el) => el.dataset.clip === on.dataset.clip) : []);
++/** el is the clip's place from now on */
++function take(el) { const was = on; on = el; was.classList.remove("on"); el.classList.add("on"); tell(was); tell(); }
++const leave = (v) => { if (v.webkitPresentationMode === "picture-in-picture") v.webkitSetPresentationMode("inline"); else if (document.pictureInPictureElement === v) document.exitPictureInPicture().catch(() => {}); };
++/** it floats no more */
++function land() {
++  afloat = "";
++  if (small) { small.over.abort(); small.box.remove(); small = null; player.controls = true; }
++  if (player && isOut(player)) leave(player);
++}
++/** back in its place, on the page, or by way of its chat. go: go there, if it isn't here */
++async function home(go = true) {
++  const v = player, id = on.dataset.clip || "", place = () => [on, ...same()].find(showing);
++  let to = place();
++  if (!to && go && id && floats.find) {
++    if (afloat === "out") afloat = "coming";
++    try { await floats.find(id); } catch { /* it ends here then */ }
++    if (v !== player || !on || !afloat) return;
++    to = place();
++  }
++  if (!to) return drop();
++  land();
++  if (to !== on) take(to);
++  if (v.parentNode !== to) to.append(v);
++  tell();
++}
++/** it went out, or came back, by the browser's own buttons */
++function wentOrCame() {
++  if (isOut(player)) { if (!afloat) { afloat = "out"; tell(); } return; }
++  if (afloat !== "out") return;
++  const v = player, el = on;
++  afloat = "coming";                                           // (closed, it stops a moment later; brought back, it plays on)
++  setTimeout(() => { if (v === player && on === el && afloat === "coming") home(!v.paused); }, 250);
++}
++/** what its place says of it, and the link under it */
++function tell(el = on) {
++  if (!el) return;
++  const up = el === on && !!afloat, away = up && player.parentNode !== el, note = $(".cback", el);
++  el.classList.toggle("away", away);
++  if (away && !note) el.append(h("button", { type: "button", class: "cback", onclick: () => home() }, glyph("home"), h("span", { text: "bring it back" })));
++  else if (!away && note) note.remove();
++  if (el._float) el._float.textContent = up ? "bring it back" : "float";
++}
++/** the link under a clip that floats it, and brings it back */
++export function floatLink(el) {
++  el._float = linkish("float", () => floatClip(el), { title: "small and on top, while you do something else" });
++  tell(el);
++  return el._float;
++}
++/** these clips were deleted: one of them that floats stops too */
++export const forget = (ids) => { if (on && afloat && ids.includes(on.dataset.clip)) drop(); };
++
+ /** where a clip is that's been playing, in seconds; null when it hasn't */
+ export const momentOf = (id) => (on && !sliding && player && on.dataset.clip === id && player.currentTime > 0.05 ? player.currentTime : null);
+ const FRAME = 1 / 24;                                          // about one frame, for the steps to either side
+@@ -402,7 +541,7 @@ export function framePicker(box, from = momentOf(box.dataset.clip)) {
+   const bar = h("div", { class: "fstrip", role: "slider", tabindex: "0", "aria-label": "The moment in the clip", "aria-valuemin": "0" }, ...cells, needle);
+   const step = (n, label, text) => h("button", { type: "button", class: "vbtn fstep", "aria-label": label, onclick: () => { go(want + n * FRAME); if (stuck) nudge(); } }, text);
+   const el = h("div", { class: "frames" }, bar, h("p", { class: "fsteps" }, step(-1, "One frame back", "‹"), time, step(1, "One frame on", "›")));
+-  release();
++  drop();
+   const v = thePlayer(), end = () => Math.max(0, length - 0.05), left = () => over.signal.aborted, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+   const hear = (name, fn) => v.addEventListener(name, fn, { signal: over.signal });
+   Object.assign(v, { controls: false, loop: false, muted: true });
+diff --git a/update.js b/update.js
+index 815a388..9a59a5b 100644
+--- a/update.js
++++ b/update.js
+@@ -6,7 +6,7 @@
+   // the files this page is made of: a page lists its own on the script tag (data-files, by spaces: scenes do), else Havre's
+   const me = document.currentScript, own = me && me.dataset.files ? me.dataset.files.split(/\s+/).filter(Boolean) : [];
+   const FILES = own.length ? own : ["./", "app.js", "style.css", "look.css", "menu.js", "move.js", "self.js", "oops.js", "workflows.js", "abilities.js", "card.js", "venice.js", "memory.js",
+-    "threads.js", "media.js", "backup.js", "zip.js", "theme.js", "split.js", "md.js", "scene.js", "casting.js", "ui.js", "picker.js", "me.js", "frames.js", "frame.html", "tinyos-card.js", "tabbrowser-card.js", "tabbrowser-worker.js"];
++    "threads.js", "media.js", "backup.js", "zip.js", "theme.js", "split.js", "md.js", "scene.js", "casting.js", "ui.js", "corner.js", "picker.js", "me.js", "frames.js", "frame.html", "tinyos-card.js", "tabbrowser-card.js", "tabbrowser-worker.js"];
+   let base = null, shown = false, busy = false;
+   async function print() {
+     const parts = await Promise.all(FILES.map((f) => fetch(f, { cache: "reload" }).then((r) => (r.ok ? r.text() : "")).catch(() => null)));
