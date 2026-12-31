@@ -1,0 +1,897 @@
+diff --git a/OWNER.md b/OWNER.md
+index a90e57d..ae0a444 100644
+--- a/OWNER.md
++++ b/OWNER.md
+@@ -89,9 +89,16 @@ and not affiliated with it.
+    leads and the mouth and the words follow it (`stage/voices.js` reads both off the sound itself). A line's voice is its
+    own recording (the short scene has them, so a first visit is voiced for free), a voice note the scene already has, or
+    one from Venice on the person's key, which is asked for only after they've pressed "Hear them", with the price on the
+-   button, and is kept in the browser so a line is never paid for twice. With no key it's the device's own voices. Who
++   button, or gone on live (what that comes to is on the page, and the speaker button mutes it), and is kept in the browser
++   so a line is never paid for twice. With no key it's the device's own voices. Who
+    sounds like what is worked out from their card (`casting.js`), and can be picked under Cast; a pick goes on the
+    character's card, so they sound the same in chats and scenes. Someone behind a wall is heard through the wall.
++12. **Anyone from Skoot's list, on the stage.** The human owner's direction on 2026-12-30: the characters Skoot Park's
++   riders are picked from, not only the seven that come with the stage. They're the 1,274 in the Open Source Avatars
++   registry that are free for anything (CC0). Their names, looks and pictures are here (`stage/roster/`); a character's file
++   isn't: it's fetched when someone's cast as it, from Skoot's CDN or its own home, made light and kept in this browser
++   (`stage/roster.js`, `stage/lighten.js`). A character goes by the same key in both, so one picked here is the same one
++   there. Picking is `stage/picker.js`, which Back office uses too; `tests/roster.test.mjs` holds its rules.
+ 
+ ## The next moves
+ 
+diff --git a/stage/CREDITS.md b/stage/CREDITS.md
+index 520491d..c01d0d6 100644
+--- a/stage/CREDITS.md
++++ b/stage/CREDITS.md
+@@ -4,6 +4,7 @@
+ |---|---|---|---|
+ | Moon Jelly | `bodies/moon-jelly.*` | matcha | All rights reserved: the file's own license allows no reuse and no redistribution. She's on Havre's stage and in Back office's building (backoffice.teahub.xyz) and nowhere else, so please don't take the file. |
+ | Crowley, Agnes, Urban TV, Two-Tails, Eugenia, Lil Shark | `bodies/crowley.*`, `bodies/agnes.*`, `bodies/urban-tv.*`, `bodies/two-tails.*`, `bodies/eugenia.*`, `bodies/lil-shark.*` | [Polygonal Mind](https://www.polygonalmind.com), 100Avatars (round 3) | CC0 |
++| Everyone on the list, 1,274 of them | none here: `roster/` has their names, what they look like, and a picture of each | [Polygonal Mind](https://www.polygonalmind.com) (100Avatars, Halloween Rising, Xmas Chibis), [ToxSam](https://github.com/ToxSam) (ToxSam, Grifters Squaddies), NeonGlitch86 | CC0, as the [Open Source Avatars](https://github.com/ToxSam/open-source-avatars) registry lists each set. Some of the files say something narrower inside; the registry's word, which is the makers' own, is what's gone by, as in Skoot Park |
+ | How they move | `moves.bin` | [Quaternius](https://quaternius.com), Universal Animation Library 1 and 2 | CC0 |
+ | three.js | `lib/three.js` | the three.js authors | MIT |
+ | three-vrm | `lib/three.js` | pixiv Inc. | MIT |
+@@ -11,3 +12,6 @@
+ | The set, the acting, the page | everything else | Havre | with Havre |
+ 
+ The bodies' pictures were made smaller for the web and the files gzipped, with `tools/stage-slim.mjs`; their shapes are as their makers left them.
++
++The list is Skoot Park's (`public/riders/roster.json` in its repository), with what each of them looks like added in words. The
++pictures of 463 of them were taken by the stage itself; the Squaddies' are the registry's.
+diff --git a/stage/app.js b/stage/app.js
+index 7bc7e01..8482b87 100644
+--- a/stage/app.js
++++ b/stage/app.js
+@@ -16,6 +16,9 @@ import { pack, unpack } from "./share.js";
+ import { Murmur, pitchOf, tune } from "./murmur.js";
+ import { Voices, device, keyFor } from "./voices.js";
+ import { speech } from "./plot.js";
++import * as Roster from "./roster.js";
++import { lighten } from "./lighten.js";
++import { createPicker, pictureOf } from "./picker.js";
+ import { voiceFor, voiceIs, voiceName } from "../casting.js";
+ 
+ const HOME = "https://havre.lol/stage/", K = { scenes: "havre.scenes.v1", cards: "havre.cards.v1", key: "havre.key", model: "havre.model", memory: "havre.memory.v1", stage: "havre.stage.v1" };
+@@ -23,8 +26,8 @@ const box = (kind) => ({ get(k, d) { try { const v = window[kind].getItem(k); re
+ const local = box("localStorage"), session = box("sessionStorage"), still = matchMedia("(prefers-reduced-motion: reduce)");
+ const key = () => local.get(K.key, "") || session.get(K.key, "") || "", first = (n) => { const t = String(n || "?").trim(); return t.length <= 12 ? t : t.split(/\s+/)[0]; };   // a name short enough for a label
+ // the stage's own notes: what each character wears, what they want, how they sound when their card doesn't say, the bodies
+-// you added. Your scenes stay where Havre keeps them. hear: the sound's on; from: where voices come from (see sourceOf)
+-const kept = { bodies: {}, wants: {}, voices: {}, own: [], speed: 1, hear: true, from: "", ...(local.get(K.stage, {}) || {}) }, keep = () => local.set(K.stage, { ...kept, own: kept.own.filter((o) => !o.lent) });
++// you added, starred or put on lately (and the faces of those on the list: roster.js). Your scenes stay where Havre keeps them. hear: the sound's on; from: where voices come from (see sourceOf)
++const kept = { bodies: {}, wants: {}, voices: {}, own: [], stars: [], lately: [], faces: {}, speed: 1, hear: true, from: "", ...(local.get(K.stage, {}) || {}) }, keep = () => local.set(K.stage, { ...kept, own: kept.own.filter((o) => !o.lent) });
+ const mine = () => (local.get(K.cards, []) || []).map((c) => { try { return C.normalizeCard(c); } catch { return null; } }).filter(Boolean);
+ 
+ let cur = null, plot = null, show = null, BODY = null, ear = "", cards = mine(), looks = {}, run = null, models = null, token = 0, held = false;   // held: you paused while they were going on live
+@@ -59,15 +62,15 @@ async function beMe(who) {
+   if (!cur) return; stopLive(); if (cur.kind !== "mine") cur.scene = structuredClone(cur.scene);
+   const n = cur.scene.lines.length, l = SC.becomes(cur.scene, who), list = local.get(K.scenes, []) || [], s = cur.kind === "mine" && list.find((x) => x && x.id === cur.scene.id);
+   if (s) { s.you = cur.scene.you; s.lines.push(...cur.scene.lines.slice(n)); local.set(K.scenes, list); }
+-  await restage(l ? { at: 1e9, play: true } : {}); if ($("#castdlg").open) drawCast();
++  if (l && casting()) after = true; await restage(l ? { at: 1e9, play: !casting() } : {}); if (casting()) drawCast();
+ }
+ const pickMe = () => { if (cur) ME.openMe({ now: SC.youIn(cur.scene), except: cur.scene.cast.map((m) => (m.card && m.card.id) || m.id), pick: beMe }); };
+ /** on the stage in this body, or back in your seat */
+-async function seatMe(body) { if (keyOf({ id: SC.YOU })) kept.bodies[meKey(cur.scene)] = body; else cur.scene = { ...cur.scene, onstage: body !== SEAT }; if (cur.bodies) cur.bodies = { ...cur.bodies, you: body }; keep(); await restage(); if ($("#castdlg").open) drawCast(); }
++async function seatMe(body) { if (keyOf({ id: SC.YOU })) kept.bodies[meKey(cur.scene)] = body; else cur.scene = { ...cur.scene, onstage: body !== SEAT }; if (cur.bodies) cur.bodies = { ...cur.bodies, you: body }; keep(); await restage(); if (casting()) drawCast(); }
+ 
+ /** what each of them wears: what you picked, their namesake, or one nobody else has on */
+ function dressers() {
+-  const out = {}, used = new Set(), pool = BODY.BODIES.filter((b) => b.cc0).map((b) => b.id), ok = (id) => !!id && (BODY.bodyOf(id) || kept.own.some((o) => o.id === id)), all = everyone();
++  const out = {}, used = new Set(), pool = BODY.BODIES.filter((b) => b.cc0).map((b) => b.id), ok = (id) => !!id && (BODY.bodyOf(id) || Roster.isKey(id) || kept.own.some((o) => o.id === id)), all = everyone();
+   for (const m of all) { const id = [kept.bodies[keyOf(m)], cur.bodies && cur.bodies[m.id], (BODY.BODIES.find((b) => b.name.toLowerCase() === m.name.toLowerCase()) || {}).id].find(ok); if (id) { out[m.id] = id; used.add(id); } }
+   for (const m of all) if (!out[m.id]) { let i = Math.floor(pitchOf(m.name) * 97) % pool.length, n = 0; while (used.has(pool[i]) && n++ < pool.length) i = (i + 1) % pool.length; out[m.id] = pool[i]; used.add(pool[i]); }
+   return out;
+@@ -84,12 +87,12 @@ async function route() {
+ const sign = (t = plot && !plot.beats.length ? "Nothing has been said in this scene yet." : "") => { $("#wait").textContent = t; };
+ /** nobody on: the set by itself, and what could go on */
+ async function empty() {
+-  const t = ++token; stopLive(); held = false; quiet(); voices.skip(); cur = plot = null; ear = ""; looks = {}; person(""); cards = mine(); document.body.classList.add("nobody"); drawHear(); $("#sub").hidden = true; $("#home").href = "../"; drawHead(); drawPick(); drawPlay();
++  closeCast(false); const t = ++token; stopLive(); held = false; quiet(); voices.skip(); cur = plot = null; ear = ""; looks = {}; person(""); cards = mine(); document.body.classList.add("nobody"); drawHear(); $("#sub").hidden = true; $("#home").href = "../"; drawHead(); drawPick(); drawPlay();
+   if (!show && !(await raise())) return; if (t !== token) return; show.empty(); sign();
+ }
+ /** put a scene on: { scene, kind: "mine" | "sample" | "shared", bodies }. push: a step of its own, so back leads to the list */
+ async function open(next, { at = 0, play = !still.matches, push = false } = {}) {
+-  const t = ++token; stopLive(); held = false; cur = next; ear = ""; looks = {}; person(""); for (const el of tags.values()) el.remove(); tags.clear(); cards = mine(); quiet(); voices.skip(); hows.clear(); locals = null; failed = 0; if (kept.hear) wake(); document.body.classList.remove("nobody"); $("#home").href = cur.kind === "mine" ? "../?scene=" + encodeURIComponent(cur.scene.id) : "../";
++  if (casting() && (!cur || cur.scene.id !== next.scene.id)) closeCast(false); const t = ++token; stopLive(); held = false; cur = next; ear = ""; looks = {}; person(""); for (const el of tags.values()) el.remove(); tags.clear(); cards = mine(); quiet(); voices.skip(); hows.clear(); locals = null; failed = 0; if (kept.hear) wake(); document.body.classList.remove("nobody"); $("#home").href = cur.kind === "mine" ? "../?scene=" + encodeURIComponent(cur.scene.id) : "../";
+   cur.me = meIn(cur); plot = plotOf(cur.scene, {}, cur.me); at = Math.min(at, Math.max(0, plot.beats.length - 1)); drawHead(); drawEars(); drawLines(); $("#seek").max = String(Math.max(0, plot.beats.length - 1)); drawAt(at); drawLive(); drawSound(); prime(at);
+   history[push ? "pushState" : "replaceState"](null, "", cur.kind === "shared" ? location.pathname + location.hash : "?s=" + (cur.kind === "mine" ? encodeURIComponent(cur.scene.id) : SHORT));
+   if (!show && !(await raise())) return; if (t !== token) return;
+@@ -97,13 +100,19 @@ async function open(next, { at = 0, play = !still.matches, push = false } = {})
+   const all = everyone(); let done = 0; const tell = () => sign(done < all.length ? `setting the stage… ${done} of ${all.length}` : ""); tell();
+   await Promise.all(all.map(async (m) => { await wear(m.id, looks[m.id], t); done++; if (t === token) tell(); })); if (t !== token) return;
+   // (they may have started talking, or you went to another line, while the bodies were coming)
+-  at = Math.max(0, show.n); sign(); drawEars(); drawLines(); if (run && show.run && show.run.over) show.rest(at); else show.cue(at); drawAt(at); if ((play || run) && plot.beats.length) setPlay(true);
++  at = Math.max(0, show.n); sign(); drawEars(); drawLines(); if (run && show.run && show.run.over) show.rest(at); else show.cue(at); drawAt(at); if (casting()) return drawCast(); if ((play || run) && plot.beats.length) setPlay(true);
+ }
+-/** put a body on someone; one that won't load leaves its reason, and a spare */
+-async function wear(id, bodyId, t = token) {
+-  try { const vrm = await (BODY.bodyOf(bodyId) ? BODY.load(bodyId) : BODY.dress(await ownFile(bodyId))); if (t !== token) return; await show.cast(id, vrm, (BODY.bodyOf(bodyId) || {}).tune); }
+-  catch (e) { if (t !== token) return; toast(`${first(nameNow(id))}: ${e.message || "that body didn't load."}`); if (bodyId !== "two-tails") { looks[id] = "two-tails"; await wear(id, "two-tails", t); } return; }
+-  const A = show.actors.get(id); if (A && show.run && show.run.b.n === show.n && !show.playing) { const n = show.n; if (show.run.over) show.rest(n); else show.cue(n); show.playing = false; }
++const COARSE = matchMedia("(pointer: coarse)").matches, light = (b) => lighten(b, COARSE ? 1024 : 2048), turn = new Map();
++/** a body, by its id: one of the stage's own, one from the list, or one of yours → { vrm, tune } */
++async function bodyFor(id, progress) {
++  const own = BODY.bodyOf(id); if (own) return { vrm: await BODY.load(id), tune: own.tune }; const list = Roster.isKey(id), buf = list ? await Roster.get(id, { base: LIST, progress, light }) : await ownFile(id), vrm = await BODY.dress(buf, { turned: Roster.TURNED.has(id) }); return { vrm, tune: BODY.fit(vrm) };
++}
++/** put a body on someone → true, "" when they were asked into another one meanwhile (the last one asked for is the one they get), or what went wrong: then they stay as they are, or, with nothing on yet, wear a spare */
++async function wear(id, bodyId, t = token, progress = () => {}) {
++  const n = (turn.get(id) || 0) + 1; turn.set(id, n); const late = () => t !== token || turn.get(id) !== n;
++  try { const { vrm, tune: how } = await bodyFor(bodyId, progress); if (late()) { BODY.undress(vrm); return ""; } await show.cast(id, vrm, how); facing(id, bodyId); }
++  catch (e) { if (late()) return ""; const why = e.message || "that body didn't load."; if (show.actors.has(id)) return why; toast(`${first(nameNow(id))}: ${why}`); if (bodyId !== "two-tails") { looks[id] = "two-tails"; await wear(id, "two-tails", t); } return why; }
++  const A = show.actors.get(id); if (A && show.run && show.run.b.n === show.n && !show.playing && !show.fit) { const n = show.n; if (show.run.over) show.rest(n); else show.cue(n); show.playing = false; } return true;
+ }
+ /** the stage itself, once: it's most of a megabyte, so the script shows first */
+ async function raise() {
+@@ -119,11 +128,14 @@ const pic = (card) => {
+   if (p.startsWith(C.SITE)) return "../" + p.slice(C.SITE.length).replace(/^\//, ""); return p && !/^[a-z][a-z0-9+.-]*:/i.test(p) && !p.startsWith("//") ? "../" + p.replace(/^\.?\//, "") : "";
+ };
+ function initial(name) { const n = String(name || "?").trim() || "?", el = h("span", { class: "face noface", "aria-hidden": "true", text: [...n][0].toUpperCase() }); let x = 0; for (const ch of n) x = (x * 31 + ch.codePointAt(0)) >>> 0; el.style.setProperty("--fh", String(x % 360)); return el; }
++const LIST = new URL("./roster/", import.meta.url).href, faceIn = (body) => (Roster.isKey(body) ? kept.faces[body] || pictureOf(body, "roster/") : `bodies/${body}.webp`);
++/** the face of someone on the list, taken on the stage the first time they're on it, and kept for the ones worn last */
++function facing(id, body) { if (!Roster.isKey(body) || kept.faces[body]) return; const u = show.portrait(id, 112); if (!u) return; kept.faces = Object.fromEntries([...Object.entries(kept.faces).slice(-39), [body, u]]); keep(); }
+ /** someone's face: their portrait, else the head of the body they wear */
+ const face = (m) => mugOf(m, looks[m.id]);
+ function mugOf(m, body) {
+-  const own = kept.own.find((o) => o.id === body), src = pic((m.card && m.card.slim && cards.find((c) => c.id === m.card.id)) || m.card) || (own ? own.face : body && !/^own-/.test(body) ? `bodies/${body}.webp` : ""); if (!src) return initial(m.name);
+-  const img = h("img", { class: "face", src, alt: "", decoding: "async" }); img.addEventListener("error", () => img.replaceWith(initial(m.name)), { once: true }); return img;
++  const own = kept.own.find((o) => o.id === body), src = pic((m.card && m.card.slim && cards.find((c) => c.id === m.card.id)) || m.card) || (own ? own.face : body && !/^own-/.test(body) ? faceIn(body) : ""); if (!src) return initial(m.name);
++  const img = h("img", { class: "face" + (body && src === pictureOf(body, "roster/") ? " fig" : ""), src, alt: "", decoding: "async" }); img.addEventListener("error", () => img.replaceWith(initial(m.name)), { once: true }); return img;
+ }
+ function drawHead() {
+   $("#which").disabled = !cur; if (!cur) { $("#title").textContent = "The stage"; $("#kind").textContent = "nobody's on yet"; document.title = "The stage · Havre"; return; }
+@@ -181,14 +193,14 @@ function onRest() { quiet(); }
+ function onEnd() { drawPlay(); say(null); if (thinking) think(thinking); }
+ 
+ // ---------- playing ----------
+-function setPlay(on) { if (!show || !plot || !plot.beats.length) return; held = !on && !!run; if (on) { if (kept.hear) wake(); if (show.run && show.run.over && show.n >= plot.beats.length - 1 && !run) show.cue(0); show.play(); } else { show.pause(); quiet(); } drawPlay(); }
+-function jump(n, play = show && show.playing) { if (!show || !plot) return; n = Math.max(0, Math.min(plot.beats.length - 1, n)); quiet(); voices.skip(); show.cue(n); show.playing = false; drawAt(n, true); if (play) setPlay(true); else say(show.run && show.run.b); }
++function setPlay(on) { if (on && casting()) { after = false; closeCast(false); } if (!show || !plot || !plot.beats.length) return; held = !on && !!run; if (on) { if (kept.hear) wake(); if (show.run && show.run.over && show.n >= plot.beats.length - 1 && !run) show.cue(0); show.play(); } else { show.pause(); quiet(); } drawPlay(); }
++function jump(n, play = show && show.playing) { if (!show || !plot) return; closeCast(false); n = Math.max(0, Math.min(plot.beats.length - 1, n)); quiet(); voices.skip(); show.cue(n); show.playing = false; drawAt(n, true); if (play) setPlay(true); else say(show.run && show.run.b); }
+ function drawPlay() { const on = !!(show && (show.playing || (run && !held))); $("#play").classList.toggle("on", on); $("#play").setAttribute("aria-label", on ? "pause" : "play"); $("#play").title = on ? "pause (space)" : "play (space)"; drawHear(); }
+ const toggle = () => setPlay(!$("#play").classList.contains("on")); $("#play").addEventListener("click", toggle); $("#prev").addEventListener("click", () => jump((show ? show.n : 0) - 1)); $("#next").addEventListener("click", () => jump((show ? show.n : 0) + 1)); $("#seek").addEventListener("input", (e) => jump(+e.target.value));
+ const SPEEDS = [1, 1.5, 2, 0.75]; function drawSpeed() { $("#speed").textContent = kept.speed + "×"; $("#speed").setAttribute("aria-label", `speed: ${kept.speed === 1 ? "normal" : kept.speed + " times"}`); }
+ $("#speed").addEventListener("click", () => { kept.speed = SPEEDS[(SPEEDS.indexOf(kept.speed) + 1) % SPEEDS.length] || 1; keep(); if (show) show.speed = kept.speed; drawSpeed(); goingOn(); });
+ addEventListener("keydown", (e) => {
+-  if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]") || /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return; const on = e.target.closest && e.target.closest("button");
++  if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return; if (casting()) { if (e.key === "Escape" && !e.defaultPrevented) closeCast(); return; } if (/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return; const on = e.target.closest && e.target.closest("button");
+   if (e.key === " " && !on) { e.preventDefault(); toggle(); } else if (e.key === "ArrowLeft") { e.preventDefault(); jump((show ? show.n : 0) - 1); } else if (e.key === "ArrowRight") { e.preventDefault(); jump((show ? show.n : 0) + 1); } else if (e.key === "m") $("#sound").click(); else if (e.key === "Escape") person("");
+ });
+ 
+@@ -208,13 +220,13 @@ function sourceOf(b) {
+   const n = lineOf(b.id).voice; if (n && n.id && (!wanted(m) || wanted(m) === n.voice) && voices.state("note:" + n.id) !== "none") return "note"; return key() && !["device", "hum"].includes(kept.from) ? (kept.from === "venice" ? "venice" : "ask") : kept.from !== "hum" && localVoices().length ? "device" : "hum";
+ }
+ /** Venice's voice models, asked for once */
+-const voiceModels = () => (listing = listing || new Venice("").mediaModels("tts").then((l) => { list = l; hows.clear(); drawHear(); if ($("#castdlg").open) drawVoice(); if (show) prime(Math.max(0, show.n)); }, () => { listing = null; list = list || []; noVoice(new Error("Venice's list of them didn't load.")); setTimeout(() => { if (list && !list.length) { list = null; hows.clear(); } }, 12000); }));
++const voiceModels = () => (listing = listing || new Venice("").mediaModels("tts").then((l) => { list = l; hows.clear(); drawHear(); if (casting()) drawVoice(); if (show) prime(Math.max(0, show.n)); }, () => { listing = null; list = list || []; noVoice(new Error("Venice's list of them didn't load.")); setTimeout(() => { if (list && !list.length) { list = null; hows.clear(); } }, 12000); }));
+ /** how someone sounds on Venice: { model, voice, speed, mood, vm }, or null while its list is on the way */
+ function howOf(id) {
+   if (hows.has(id)) return hows.get(id); if (!list) { voiceModels(); return null; } const m = personOf(id), sp = m ? speechOf(m) : {}, vm = m && A.chosen(list, sp.model, "voice"), how = vm ? { model: vm.id, vm, speed: sp.speed || 1, mood: sp.mood || "", voice: voiceFor(cur.scene, m, vm.voices, wanted(m), wanted) } : null; hows.set(id, how); return how;
+ }
+ /** this device's voices for the language this scene is in */
+-let locals = null; const localVoices = () => (locals = locals || device.voices(cur ? cur.scene.lines.slice(0, 40).map((l) => l.text || "").join(" ") : "")); if (globalThis.speechSynthesis && speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", () => { locals = null; hows.clear(); if ($("#castdlg").open) drawVoice(); });
++let locals = null; const localVoices = () => (locals = locals || device.voices(cur ? cur.scene.lines.slice(0, 40).map((l) => l.text || "").join(" ") : "")); if (globalThis.speechSynthesis && speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", () => { locals = null; hows.clear(); if (casting()) drawVoice(); });
+ function deviceOf(id) {
+   const k = "device " + id; if (hows.has(k)) return hows.get(k); const all = localVoices(), is = (m) => ({ ...m, is: voiceIs(wanted(m)) }), m = is(personOf(id)), name = voiceFor({ ...cur.scene, cast: cur.scene.cast.map(is) }, m, device.best(all).map((v) => v.name), picked(m).d, (x) => picked(x).d || ""), how = { voice: all.find((v) => v.name === (picked(m).d || name)) || all[0] || null, pitch: 0.88 + (pitchOf(m.name) - 105) / 125 * 0.26 }; hows.set(k, how); return how;
+ }
+@@ -296,7 +308,7 @@ function frame(t) {
+     if (!show) return; const p = xy(e), q = P.get(e.pointerId); if (!q) { if (e.pointerType === "mouse") { over = show.at(p.x, p.y); c.style.cursor = over ? "pointer" : ""; } return; } const dx = p.x - q.x, dy = p.y - q.y; P.set(e.pointerId, p); moved += Math.abs(dx) + Math.abs(dy);
+     if (P.size === 1 && moved > 6) { show.held = true; show.hand.yaw = Math.max(-1.4, Math.min(1.4, show.hand.yaw - dx * 0.0052)); show.hand.pitch = Math.max(-0.12, Math.min(0.9, show.hand.pitch + dy * 0.0042)); away(); } else if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch > 0 && d > 0) { show.held = true; zoom(pinch / d); } pinch = d; }
+   });
+-  const up = (e) => { const was = P.size; P.delete(e.pointerId); if (!P.size && show) { show.held = false; if (e.type === "pointerup" && was === 1 && moved <= 6 && Date.now() - start < 500) { const p = xy(e), who = show.at(p.x, p.y); if (who) person(who); else if (!$("#person").hidden) person(""); else toggle(); } } };
++  const up = (e) => { const was = P.size; P.delete(e.pointerId); if (!P.size && show) { show.held = false; if (e.type === "pointerup" && was === 1 && moved <= 6 && Date.now() - start < 500 && !casting()) { const p = xy(e), who = show.at(p.x, p.y); if (who) person(who); else if (!$("#person").hidden) person(""); else toggle(); } } };
+   c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up); c.addEventListener("pointerleave", () => { over = ""; }); c.addEventListener("wheel", (e) => { if (!show) return; e.preventDefault(); zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.003)); }, { passive: false });
+   $("#refit").addEventListener("click", () => { Object.assign(show.hand, { yaw: 0, pitch: 0, zoom: 1 }); away(); });
+ }
+@@ -306,17 +318,32 @@ function person(id) {
+   el.replaceChildren(h("b", { text: m.name }), h("p", { text: w ? `Wants ${w}.` : tag || "" }), h("div", { class: "acts" }, h("button", { type: "button", class: "btn", text: ear === id ? "Hear everyone" : `Hear it as ${m.oneself && cur.kind !== "shared" ? "you would" : first(m.name)}`, onclick: () => hearAs(ear === id ? "" : id) }), h("button", { type: "button", class: "btn", text: "Change body", onclick: () => { person(""); openCast(id); } })), h("button", { type: "button", class: "iconbtn2 x", "aria-label": "close", text: "×", onclick: () => person("") })); el.classList.toggle("left", !!(show && show.over(id, spot) && spot.x > show.w * 0.55)); el.hidden = false;
+ }
+ 
+-// ---------- the cast, and bodies of your own ----------
+-let who = "";
+-function openCast(id = "") { if (!cur) return; who = id || who; if (!memberOf(who) && who !== SC.YOU && who !== SC.NARRATOR) who = (cur.scene.cast[0] || {}).id || ""; drawCast(); if (!$("#castdlg").open) $("#castdlg").showModal(); }
++// ---------- the cast: who wears what, and what they sound like ----------
++// It opens where the script is, so the stage stays in view: whoever's being dressed comes to the front, and puts on whatever you tap
++let who = "", side = "body", picker = null, drawn = ""; const casting = () => !$("#cast").hidden;
++const SEATED = { key: SEAT, name: "In your seat", src: "" };
++const stock = () => [...(who === SC.YOU ? [SEATED] : []), ...(BODY ? BODY.BODIES : []).map((b) => ({ key: b.id, name: b.name, src: `roster/${b.is ? b.is.slice(4).replace(":", "/") : b.id}.webp`, is: b.is })), ...kept.own.map((o) => ({ key: o.id, name: o.name, src: o.face, face: true, mine: true }))];
++const wornBy = () => (who === SC.YOU && !cur.me ? SEAT : looks[who] || "");
++function aboutBody(id) { const b = BODY && BODY.bodyOf(id), o = kept.own.find((x) => x.id === id); return b ? (b.cc0 ? `${b.name} · 100Avatars, by ${b.by} · free for anyone (CC0)` : `${b.name} · made by ${b.by} for this stage: please don't reuse the file elsewhere`) : o ? `${o.name}${o.by ? ", by " + o.by : ""} · your own file, kept only in this browser` : id === SEAT ? "You're in your seat. Pick a body to be on the stage with them." : ""; }
++const lately = (id) => { if (Roster.isKey(id)) kept.lately = [id, ...kept.lately.filter((k) => k !== id)].slice(0, 8); };
++async function pickBody(id, progress) { if (who === SC.YOU && (id === SEAT || !cur.me)) { lately(id); await seatMe(id); return ""; } return dressAs(who, id, progress); }
++function openCast(id = "", on = "") {
++  if (!cur) return; who = id || who; if (!memberOf(who) && who !== SC.YOU && who !== SC.NARRATOR) who = (cur.scene.cast[0] || {}).id || ""; if (on) side = on; const was = casting();
++  if (!was) { if (show && show.playing) { setPlay(false); after = true; } quiet(); person(""); openEars(false); $("#sub").hidden = true; $("#cast").hidden = false; document.body.classList.add("casting"); $("#castbtn").setAttribute("aria-expanded", "true"); }
++  if (!picker) { picker = createPicker($("#picker"), { base: LIST, here: stock, who: () => { const m = memberOf(who); return m && who !== SC.YOU ? { ...((m.card && m.card.slim && cards.find((c) => c.id === m.card.id)) || m.card), name: m.name } : cur.me && !cur.me.oneself ? { name: cur.me.name, persona: cur.me.about } : null; }, on: wornBy, about: aboutBody, pick: pickBody, stars: { get: () => kept.stars, set: (l) => { kept.stars = l.slice(0, 200); keep(); } }, lately: () => kept.lately, add: () => $("#file").click(), drop: forget, keys: $("#cast") }); picker.load(); }
++  drawCast(); if (!was) $("#castdone").focus({ preventScroll: true });
++}
++function closeCast(back = true) {
++  if (!casting()) return; $("#cast").hidden = true; document.body.classList.remove("casting"); $("#castbtn").setAttribute("aria-expanded", "false"); quiet(); if (show) show.fitting(""); const go = after; after = false; if (!back || !show) return; drawAt(Math.max(0, show.n), true); $("#castbtn").focus({ preventScroll: true }); if (go) setPlay(true); else say(show.run && !show.run.over ? show.run.b : null);
++}
+ function drawCast() {
+-  const you = cur.me || asMember(cur.scene), mine = who === SC.YOU, role = roleIn(cur.scene);
+-  const told = who === SC.NARRATOR; $("#bodygrid").hidden = $("#vrmnote").hidden = $("#credit").hidden = $("#addbody").hidden = told; $("#castwho").replaceChildren(...[...cur.scene.cast, you, ...(plot && plot.beats.some((b) => b.who === SC.NARRATOR) ? [TELLER] : [])].map((m) => h("button", { type: "button", class: "ear" + (m === TELLER ? " all" : ""), "aria-pressed": m.id === who ? "true" : "false", onclick: () => { who = m.id; drawCast(); } }, m === you && you.oneself && !cur.me ? ME.faceOf(null) : m === TELLER ? null : face(m), m === you && !you.oneself && cur.kind !== "shared" ? `${m.name} (you)` : m.name)));
++  const you = cur.me || asMember(cur.scene), mine = who === SC.YOU, role = roleIn(cur.scene), told = who === SC.NARRATOR;
++  $("#castwho").replaceChildren(...[...cur.scene.cast, you, ...(plot && plot.beats.some((b) => b.who === SC.NARRATOR) ? [TELLER] : [])].map((m) => h("button", { type: "button", class: "ear" + (m === TELLER ? " all" : ""), "aria-pressed": m.id === who ? "true" : "false", onclick: () => { if (who === m.id) return; who = m.id; quiet(); drawCast(); $("#bodypanel").scrollTop = 0; } }, m === you && you.oneself && !cur.me ? ME.faceOf(null) : m === TELLER ? null : face(m), m === you && !you.oneself && cur.kind !== "shared" ? `${m.name} (you)` : m.name)));
++  const on = $("#castwho [aria-pressed=true]"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" }); const v = told || side === "voice"; $("#casttabs").hidden = told; $("#tabbody").setAttribute("aria-pressed", v ? "false" : "true"); $("#tabvoice").setAttribute("aria-pressed", v ? "true" : "false"); $("#bodypanel").hidden = v; $("#voicepanel").hidden = !v;
+   drawVoice(); $("#castme").hidden = !mine || cur.kind === "shared"; $("#castme").replaceChildren(role ? `You're ${role.name} here. ` : "You're yourself here. ", linkish(role ? "Be someone else" : "Be someone", pickMe));
+-  const on = mine && !cur.me ? SEAT : looks[who], tile = (b, src, own) => h("li", {}, h("button", { type: "button", "aria-pressed": b.id === on ? "true" : "false", onclick: () => (mine && (b.id === SEAT || !cur.me) ? seatMe(b.id) : dressAs(who, b.id)) }, b.id === SEAT ? ME.faceOf(null) : src ? h("img", { src, alt: "", loading: "lazy" }) : initial(b.name), b.name), own ? h("button", { type: "button", class: "btn rm", "aria-label": `Take ${b.name} out of this browser`, title: "take it out of this browser", text: "×", onclick: () => forget(b.id) }) : null);
+-  $("#bodygrid").replaceChildren(...(mine ? [tile({ id: SEAT, name: "In your seat" })] : []), ...(BODY ? BODY.BODIES : []).map((b) => tile(b, `bodies/${b.id}.webp`)), ...kept.own.map((b) => tile(b, b.face, true)));
+-  const b = BODY && BODY.bodyOf(on), o = kept.own.find((x) => x.id === on); $("#credit").textContent = b ? (b.cc0 ? `${b.name}: 100Avatars by Polygonal Mind, CC0 (free for anyone to use).` : `${b.name}: made by ${b.by}, for this stage. Please don't reuse the file elsewhere.`) : o ? `${o.name}${o.by ? ", by " + o.by : ""}: your own file, kept only in this browser.` : "";
++  if (picker) { const now = who + "|" + kept.own.map((o) => o.id); if (now !== drawn) picker.draw(); else picker.mark(); drawn = now; } if (show) show.fitting(told ? "" : show.actors.has(who) ? who : "");
+ }
++for (const [id, to] of [["#tabbody", "body"], ["#tabvoice", "voice"]]) $(id).addEventListener("click", () => { side = to; drawCast(); });
+ /** the voice of whoever's picked in the cast list, and where voices come from */
+ function drawVoice() {
+   const m = personOf(who) || TELLER, p = picked(m), seat = m.id === SC.YOU && !cur.me, venice = !!key() && !["device", "hum"].includes(kept.from), local = !venice && kept.from !== "hum" && localVoices().length > 0, how = venice ? howOf(m.id) : null, opt = (value, text, on) => h("option", { value, text, selected: on || null }), sel = $("#voicesel"), src = $("#voicesrc");
+@@ -336,27 +363,30 @@ function giveVoice(id, v) {
+ }
+ /** a few words of theirs, in the voice that's picked */
+ async function tryVoice() {
+-  const m = personOf(who), b = plot.beats.filter((x) => x.who === who && x.say).sort((a, c) => Math.abs(a.say.length - 44) - Math.abs(c.say.length - 44))[0], words = b ? b.say : `Hello. I'm ${m.oneself || who === SC.NARRATOR ? "the one telling this" : m.name}.`, el = $("#voicetry"); if (show && show.playing) { setPlay(false); after = true; } quiet(); voices.wake(); device.wake(); voices.again();
++  const m = personOf(who), b = plot.beats.filter((x) => x.who === who && x.say).sort((a, c) => Math.abs(a.say.length - 44) - Math.abs(c.say.length - 44))[0], words = b ? b.say : `Hello. I'm ${m.oneself || who === SC.NARRATOR ? "the one telling this" : m.name}.`, el = $("#voicetry"); quiet(); voices.wake(); device.wake(); voices.again();
+   let w = b && soundOf(b); if (!w && (!key() || kept.from === "device")) { now = { id: "", said: device.say(speech(words), deviceOf(who)) }; return; }
+-  if (!w) { const how = howOf(who); if (!how) return; w = { k: keyFor(A.speakable(words), how), keep: true, make: buy(how, A.speakable(words)) }; } el.classList.add("busy"); await voices.load(w.k, words, w.make, w); el.classList.remove("busy"); if ($("#castdlg").open && !now) voices.play(w.k);
++  if (!w) { const how = howOf(who); if (!how) return; w = { k: keyFor(A.speakable(words), how), keep: true, make: buy(how, A.speakable(words)) }; } el.classList.add("busy"); await voices.load(w.k, words, w.make, w); el.classList.remove("busy"); if (casting() && !now) voices.play(w.k);
+ }
+ $("#voicesel").addEventListener("change", (e) => { const v = e.target.value; if (v !== "-" && v && key() && !["device", "hum"].includes(kept.from) && kept.from !== "venice") { kept.from = "venice"; keep(); } giveVoice(who, v); if (v !== "-") tryVoice(); });
+-$("#voicesrc").addEventListener("change", (e) => { kept.from = e.target.value; kept.hear = true; keep(); hows.clear(); failed = 0; quiet(); voices.skip(); if (show) prime(Math.max(0, show.n)); drawVoice(); drawSound(); }); $("#voicetry").addEventListener("click", tryVoice); $("#castdlg").addEventListener("close", () => { quiet(); if (after) setPlay(true); else goingOn(); after = false; });
+-async function dressAs(id, bodyId) { const m = memberOf(id); if (!m || !show) return; looks[id] = bodyId; if (keyOf(m)) kept.bodies[keyOf(m)] = bodyId; keep(); drawCast(); await wear(id, bodyId); drawCast(); drawEars(); drawLines(); drawAt(Math.max(0, show.n), true); }
+-$("#castbtn").addEventListener("click", () => openCast()); $("#addbody").addEventListener("click", () => $("#file").click()); $("#file").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) addBody(f, who); });
++$("#voicesrc").addEventListener("change", (e) => { kept.from = e.target.value; kept.hear = true; keep(); hows.clear(); failed = 0; quiet(); voices.skip(); if (show) prime(Math.max(0, show.n)); drawVoice(); drawSound(); }); $("#voicetry").addEventListener("click", tryVoice); $("#castdone").addEventListener("click", () => closeCast());
++async function dressAs(id, bodyId, progress) {
++  const m = memberOf(id); if (!m || !show) return ""; const had = looks[id], got = await wear(id, bodyId, token, progress); if (got !== true) return got; looks[id] = bodyId; if (keyOf(m)) kept.bodies[keyOf(m)] = bodyId; lately(bodyId); keep();
++  if (casting()) { show.fitting(who === id ? id : who); const A = show.actors.get(id); if (A && who === id && had !== bodyId) A.act("wave", { after: 0.25 }); drawCast(); } drawEars(); drawLines(); drawAt(Math.max(0, show.n), true); return "";
++}
++$("#castbtn").addEventListener("click", () => (casting() ? closeCast() : openCast())); $("#file").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) addBody(f, who); });
+ // your .vrm files, in a store of their own (Havre tidies its media store, and wouldn't know these)
+ const db = () => new Promise((ok, no) => { const r = indexedDB.open("havre-stage", 1); r.onupgradeneeded = () => r.result.createObjectStore("bodies"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+ const inDb = async (mode, f) => { const d = await db(); try { return await new Promise((ok, no) => { const t = d.transaction("bodies", mode), r = f(t.objectStore("bodies")); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } };
+ const lent = new Map();   // files this tab holds, for a browser that won't keep them
+ async function ownFile(id) { const b = lent.get(id) || (await inDb("readonly", (s) => s.get(id)).catch(() => null)); if (!b) throw new Error("this browser doesn't have that body any more."); return b.arrayBuffer(); }
+ async function addBody(file, id) {
+-  if (!show || !cur || !id) return; if (id === SC.YOU && !cur.me) await seatMe("two-tails"); const m = memberOf(id); if (!m) return; toast(`Dressing ${first(m.name)}…`); let vrm; const t = token;
+-  try { vrm = await BODY.dress(await file.arrayBuffer()); } catch (e) { return toast(e.message || "That file didn't open."); } if (t !== token) return;
++  if (!show || !cur || !id) return; if (id === SC.YOU && !cur.me) await seatMe("two-tails"); const m = memberOf(id); if (!m) return; toast(`Dressing ${first(m.name)}…`); let vrm, buf; const t = token;
++  try { buf = await light(await file.arrayBuffer()); vrm = await BODY.dress(buf); } catch (e) { return toast(e.message || "That file didn't open."); } if (t !== token) return;
+   const meta = vrm.meta || {}, o = { id: "own-" + Date.now().toString(36), name: String(meta.name || meta.title || file.name.replace(/\.\w+$/, "")).slice(0, 40), by: String((meta.authors && meta.authors[0]) || meta.author || "").slice(0, 60), face: "" };
+-  await show.cast(id, vrm); o.face = show.portrait(id); lent.set(o.id, file); let stays = true; try { await inDb("readwrite", (s) => s.put(file, o.id)); } catch { stays = false; } o.lent = stays ? undefined : true; kept.own.push(o); looks[id] = o.id; if (stays && keyOf(m)) kept.bodies[keyOf(m)] = o.id; keep();
+-  if (!show.playing) show.cue(Math.max(0, show.n)), show.playing = false; if ($("#castdlg").open) drawCast(); drawEars(); drawLines(); drawAt(Math.max(0, show.n), true); toast(stays ? `${first(m.name)} is wearing ${o.name}.` : `${first(m.name)} is wearing ${o.name}, until you close this page: the browser wouldn't keep the file.`);
++  const slim = new Blob([buf]); await show.cast(id, vrm, BODY.fit(vrm)); o.face = show.portrait(id); lent.set(o.id, slim); let stays = true; try { await inDb("readwrite", (s) => s.put(slim, o.id)); } catch { stays = false; } o.lent = stays ? undefined : true; kept.own.push(o); looks[id] = o.id; if (stays && keyOf(m)) kept.bodies[keyOf(m)] = o.id; keep();
++  if (!show.playing && !show.fit) show.cue(Math.max(0, show.n)), show.playing = false; if (casting()) drawCast(); drawEars(); drawLines(); drawAt(Math.max(0, show.n), true); const worn = `${m.oneself && cur.kind !== "shared" ? "You're" : first(m.name) + " is"} wearing ${o.name}`; if (!stays) toast(`${worn}, until you close this page: the browser wouldn't keep the file.`); else if (!casting()) toast(worn + ".");
+ }
+-async function forget(id) { const o = kept.own.find((x) => x.id === id); if (!o) return; kept.own = kept.own.filter((x) => x.id !== id); for (const k in kept.bodies) if (kept.bodies[k] === id) delete kept.bodies[k]; keep(); lent.delete(id); inDb("readwrite", (s) => s.delete(id)).catch(() => {}); const worn = Object.keys(looks).filter((m) => looks[m] === id); if (worn.length) { const d = dressers(); for (const m of worn) await dressAs(m, d[m]); } drawCast(); }
++async function forget(id) { const o = kept.own.find((x) => x.id === id); if (!o) return; kept.own = kept.own.filter((x) => x.id !== id); for (const k in kept.bodies) if (kept.bodies[k] === id) delete kept.bodies[k]; keep(); lent.delete(id); inDb("readwrite", (s) => s.delete(id)).catch(() => {}); const worn = Object.keys(looks).filter((m) => looks[m] === id); if (worn.length) { const d = dressers(); for (const m of worn) await dressAs(m, d[m]); } if (casting()) drawCast(); }
+ { const b = $("#box"), has = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files"); let n = 0;
+   addEventListener("dragover", (e) => { if (has(e)) e.preventDefault(); }); addEventListener("drop", (e) => { if (has(e)) e.preventDefault(); }); b.addEventListener("dragenter", (e) => { if (has(e)) { n++; b.classList.add("drop"); } }); b.addEventListener("dragleave", () => { n = Math.max(0, n - 1); if (!n) b.classList.remove("drop"); });
+   b.addEventListener("drop", (e) => { n = 0; b.classList.remove("drop"); const f = e.dataTransfer && e.dataTransfer.files[0], r = $("#c").getBoundingClientRect(); if (!f || !show) return; if (!cur) return toast("Put a scene on first, then drop it on someone."); const id = show.at(e.clientX - r.left, e.clientY - r.top) || ear || (cur.scene.cast[0] || {}).id; addBody(f, id); }); }
+@@ -380,8 +410,8 @@ const send = (data) => { if (navigator.share) return navigator.share(data).catch
+ const copy = (url) => navigator.clipboard.writeText(url).then(() => toast("Link copied."), () => toast(url));
+ $("#share").addEventListener("click", async () => {
+   if (!cur || cur.kind === "sample") return send({ title: "The stage · Havre", text: "Characters acting out a scene, who only hear what's said near them.", url: HOME + (cur ? "?s=" + SHORT : "") });
+-  link = null; $("#sharego").disabled = true; const { hash, left } = await pack(cur.scene, Object.fromEntries(everyone().map((m) => [m.id, BODY && BODY.bodyOf(looks[m.id]) ? looks[m.id] : ""])), cur.me || roleIn(cur.scene) ? { name: nameNow(SC.YOU), seat: !cur.me } : null, Object.fromEntries(everyone().map((m) => [m.id, wanted(m) || (list && key() && (howOf(m.id) || {}).voice) || ""]))); link = { title: SC.titleOf(cur.scene) + " · Havre", text: "A scene, acted out", url: HOME + "#" + hash };
+-  const n = plot.beats.length - left, own = everyone().some((m) => looks[m.id] && !BODY.bodyOf(looks[m.id])); $("#sharenote").textContent = `The words of this scene go in the link itself${left ? ` (its last ${n} lines: that's what fits)` : ` (${n} line${n === 1 ? "" : "s"})`}, so anyone who has the link can read them. Nothing is uploaded.${own ? " Your own .vrm files stay here; whoever opens it sees one of the stage's bodies instead." : ""}`; $("#sharego").disabled = false; $("#sharedlg").showModal();
++  link = null; $("#sharego").disabled = true; const { hash, left } = await pack(cur.scene, Object.fromEntries(everyone().map((m) => [m.id, /^own-/.test(looks[m.id] || "") ? "" : looks[m.id] || ""])), cur.me || roleIn(cur.scene) ? { name: nameNow(SC.YOU), seat: !cur.me } : null, Object.fromEntries(everyone().map((m) => [m.id, wanted(m) || (list && key() && (howOf(m.id) || {}).voice) || ""]))); link = { title: SC.titleOf(cur.scene) + " · Havre", text: "A scene, acted out", url: HOME + "#" + hash };
++  const n = plot.beats.length - left, own = everyone().some((m) => /^own-/.test(looks[m.id] || "")); $("#sharenote").textContent = `The words of this scene go in the link itself${left ? ` (its last ${n} lines: that's what fits)` : ` (${n} line${n === 1 ? "" : "s"})`}, so anyone who has the link can read them. Nothing is uploaded.${own ? " Your own .vrm files stay here; whoever opens it sees one of the stage's bodies instead." : ""}`; $("#sharego").disabled = false; $("#sharedlg").showModal();
+ });
+ $("#sharego").addEventListener("click", () => { if (link) send(link); $("#sharedlg").close(); });
+ 
+diff --git a/stage/bodies.js b/stage/bodies.js
+index 6b2c26e..b114af4 100644
+--- a/stage/bodies.js
++++ b/stage/bodies.js
+@@ -1,31 +1,60 @@
+-// stage/bodies.js: who can be cast. Seven bodies come with the stage; any other .vrm can be dropped on it, and stays in
+-// this browser. A body is only ever a file: what it does is worked out in actor.js, the same for all of them.
++// stage/bodies.js: who can be cast. Seven bodies come with the stage (six of them are on the list, too: `is`); the list
++// (roster.js) has 1,268 more, and any other .vrm can be dropped on it, and stays in this browser. A body is only ever a file: what it does is worked out in
++// actor.js, the same for all of them.
+ import * as T from "./lib/three.js";
+ 
+ export const BODIES = [
+   { id: "moon-jelly", name: "Moon Jelly", by: "matcha", tune: { spread: 0.1 } },
+-  { id: "crowley", name: "Crowley", by: "Polygonal Mind", cc0: true },
+-  { id: "agnes", name: "Agnes", by: "Polygonal Mind", cc0: true },
+-  { id: "urban-tv", name: "Urban TV", by: "Polygonal Mind", cc0: true },
+-  { id: "two-tails", name: "Two-Tails", by: "Polygonal Mind", cc0: true, tune: { size: 1.08 } },
+-  { id: "eugenia", name: "Eugenia", by: "Polygonal Mind", cc0: true },
+-  { id: "lil-shark", name: "Lil Shark", by: "Polygonal Mind", cc0: true, tune: { size: 1.4 } },
++  { id: "crowley", name: "Crowley", by: "Polygonal Mind", cc0: true, is: "osa:100avatars-r3:37" },
++  { id: "agnes", name: "Agnes", by: "Polygonal Mind", cc0: true, is: "osa:100avatars-r3:36" },
++  { id: "urban-tv", name: "Urban TV", by: "Polygonal Mind", cc0: true, is: "osa:100avatars-r3:80" },
++  { id: "two-tails", name: "Two-Tails", by: "Polygonal Mind", cc0: true, is: "osa:100avatars-r3:33", tune: { size: 1.08 } },
++  { id: "eugenia", name: "Eugenia", by: "Polygonal Mind", cc0: true, is: "osa:100avatars-r3:44" },
++  { id: "lil-shark", name: "Lil Shark", by: "Polygonal Mind", cc0: true, is: "osa:100avatars-r3:90", tune: { size: 1.4 } },
+ ];
+ export const bodyOf = (id) => BODIES.find((b) => b.id === id) || null;
+ 
+ const loader = new T.GLTFLoader(); loader.register((p) => new T.VRMLoaderPlugin(p));
+-/** a .vrm's bytes (plain or gzipped) → a body ready to act */
+-export async function dress(buf) {
++/** a .vrm's bytes (plain or gzipped) → a body ready to act. turned: its maker left it with its back to everyone */
++export async function dress(buf, { turned = false } = {}) {
+   const h = new Uint8Array(buf, 0, 2); if (h[0] === 0x1f && h[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+   let gltf; try { gltf = await loader.parseAsync(buf, ""); } catch { throw new Error("That file didn't open. It needs to be a .vrm."); }
+   const vrm = gltf.userData.vrm; if (!vrm || !vrm.humanoid) throw new Error("That's a 3D file, but not a VRM: it has no body to move.");
+-  T.VRMUtils.rotateVRM0(vrm); T.VRMUtils.combineSkeletons(gltf.scene);
++  T.VRMUtils.rotateVRM0(vrm); if (turned) vrm.scene.rotation.y += Math.PI; T.VRMUtils.combineSkeletons(gltf.scene);
+   vrm.scene.traverse((o) => { o.frustumCulled = false; if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+   return vrm;
+ }
++/** one that isn't wanted after all */
++export const undress = (vrm) => T.VRMUtils.deepDispose(vrm.scene);
+ const files = new Map();
+ /** a body that comes with the stage, by id. Its bytes are fetched once; every call dresses a fresh one */
+ export async function load(id, base = new URL("./", import.meta.url).href) {
+   if (!files.has(id)) files.set(id, fetch(base + "bodies/" + id + ".vrm.gz").then((r) => { if (!r.ok) throw new Error("This body didn't load (" + r.status + ")."); return r.arrayBuffer(); }).catch((e) => { files.delete(id); throw e; }));
+   return dress(await files.get(id));
+ }
++
++// ---------- a body nobody has tried on before ----------
++const cl = (v, a, b) => Math.min(b, Math.max(a, v)), part = (a, k) => (a.length ? a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * k))] : 0);
++/**
++ * how it goes on the stage: { size, spread }. The room is made for people: someone very tall or very small is brought to a
++ * height it has room for, someone very wide to a width, and arms that would hang inside a wide body are held out of it
++ */
++export function fit(vrm) {
++  const { height: h, wide, hang } = measure(vrm); if (!(h > 0.05)) return {}; let size = h > 2.05 ? 2.05 / h : h < 1.15 ? 1.15 / h : 1; if (wide * size > 1.35) size = Math.max(1.35 / wide, 0.8 / h);
++  return { size, spread: cl((hang - 0.16) * 0.9, 0, 0.5) };
++}
++/** its shape as it stands, in meters: { height, wide (its trunk, ears and wings left out), hang (how far out an arm has to go to clear the trunk, in radians) } */
++export function measure(vrm) {
++  const H = vrm.humanoid, v = new T.Vector3(), at = (b) => { const n = H.getRawBoneNode(b); return n ? n.getWorldPosition(new T.Vector3()) : null; }, arms = new Set(), trunk = [], xs = [], out = []; let top = 0, low = Infinity; vrm.scene.updateMatrixWorld(true);
++  for (const b of ["leftUpperArm", "rightUpperArm"]) { const n = H.getRawBoneNode(b); if (n) n.traverse((o) => arms.add(o)); }
++  vrm.scene.traverse((o) => {
++    if (!o.isMesh || !o.visible) return; const P = o.geometry.attributes.position, I = o.geometry.attributes.skinIndex, W = o.geometry.attributes.skinWeight, step = Math.max(1, Math.floor(P.count / 4000));
++    for (let i = 0; i < P.count; i += step) {
++      if (o.isSkinnedMesh) { let b = 0, w = -1; for (let k = 0; k < 4; k++) { const x = W.getComponent(i, k); if (x > w) { w = x; b = I.getComponent(i, k); } } if (arms.has(o.skeleton.bones[b])) continue; }
++      o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld); if (!Number.isFinite(v.y)) continue; top = Math.max(top, v.y); low = Math.min(low, v.y); trunk.push([Math.abs(v.x), v.y, v.z]);
++    }
++  });
++  const sh = at("leftUpperArm") || v.set(0.15, top * 0.75, 0).clone(), el = at("leftLowerArm") || sh, hand = at("leftHand") || el, arm = sh.distanceTo(el) + el.distanceTo(hand) + 0.1 * top, hips = at("hips") || v.set(0, top / 2, 0).clone(), x0 = Math.abs(sh.x);
++  for (const [x, y, z] of trunk) { if (Math.abs(z - sh.z) < 0.13 * top && y < sh.y - 0.25 * arm && y > sh.y - arm) out.push(Math.atan2(x - x0 + 0.03 * top, sh.y - y)); if (y > hips.y * 0.8 && y < sh.y && Math.abs(z) < 0.2 * top) xs.push(x); }
++  return { height: top, low, wide: part(xs, 0.95) * 2, hang: part(out, 0.92), shoulder: [x0, sh.y], arm, hips: hips.y };
++}
+diff --git a/stage/index.html b/stage/index.html
+index 7853b88..c9f10a5 100644
+--- a/stage/index.html
++++ b/stage/index.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob: https://venice.ai https://outerface.venice.ai; font-src 'self'; connect-src 'self' blob: data: https://api.venice.ai https://llm.teahub.xyz; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
++<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob: https://venice.ai https://outerface.venice.ai; font-src 'self'; connect-src 'self' blob: data: https://api.venice.ai https://llm.teahub.xyz https://cdn.skootr.quest https://arweave.net https://*.arweave.net https://ipfs.filebase.io https://gw.ipfs-lens.dev https://ipfs.orbitor.dev https://raw.githubusercontent.com; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+ <meta name="referrer" content="strict-origin">
+ <title>The stage · Havre</title>
+ <script src="../theme.js"></script>
+@@ -29,18 +29,19 @@
+ <meta name="apple-mobile-web-app-title" content="Havre">
+ <link rel="stylesheet" href="../style.css">
+ <link rel="stylesheet" href="../look.css">
++<link rel="stylesheet" href="picker.css">
+ <link rel="stylesheet" href="stage.css">
+ <link rel="modulepreload" href="show.js">
+ <link rel="modulepreload" href="lib/three.js">
+ <script type="module" src="app.js"></script>
+-<script src="../update.js" defer data-files="./ app.js stage.css show.js plot.js set.js actor.js moves.js bodies.js live.js share.js murmur.js voices.js sample.js ../style.css ../look.css ../scene.js ../casting.js ../me.js ../card.js ../venice.js ../theme.js"></script>
++<script src="../update.js" defer data-files="./ app.js stage.css picker.css picker.js roster.js roster/roster.json lighten.js show.js plot.js set.js actor.js moves.js bodies.js live.js share.js murmur.js voices.js sample.js ../style.css ../look.css ../scene.js ../casting.js ../me.js ../card.js ../venice.js ../theme.js"></script>
+ </head>
+ <body class="stagepage nobody">
+ <h1 class="vh">The stage: Havre scenes, acted out</h1>
+ <header class="sbar" id="top">
+   <a class="iconbtn2" id="home" href="../" aria-label="back to Havre" title="back to Havre"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+   <button type="button" class="which" id="which" aria-haspopup="dialog" title="another scene"><span class="wt"><b id="title">The stage</b><small id="kind">nobody's on yet</small></span><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+-  <button type="button" class="btn slimbtn" id="castbtn" aria-haspopup="dialog">Cast</button>
++  <button type="button" class="btn slimbtn" id="castbtn" aria-expanded="false" aria-controls="cast">Cast</button>
+   <button type="button" class="iconbtn2" id="share" aria-label="share this scene" title="share"><svg viewBox="0 0 16 16" width="19" height="19" aria-hidden="true"><path d="M8 10V2.5M5.2 5L8 2.2 10.8 5M4.5 7.5h-1v6h9v-6h-1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+   <button type="button" class="iconbtn2" id="theme" aria-label="dark mode" title="dark mode">&#9790;</button>
+ </header>
+@@ -70,6 +71,16 @@
+     <div class="pick"><h2>Put a scene on</h2><ul id="picklist" class="scenelist"></ul><p id="picknote" class="note2"></p></div>
+     <div class="ears" id="ears" role="group" aria-label="Hear it as"></div>
+     <ol id="lines" class="lines"></ol>
++    <section id="cast" class="cast" aria-label="Cast" hidden>
++      <div class="casthead"><div id="castwho" class="whos" role="group" aria-label="Who"></div><button type="button" class="btn slimbtn" id="castdone">Done</button></div>
++      <div class="casttabs" id="casttabs" role="group" aria-label="What to change"><button type="button" id="tabbody" aria-pressed="true">Body</button><button type="button" id="tabvoice" aria-pressed="false">Voice</button></div>
++      <div id="bodypanel" class="castbody"><p id="castme" class="note2" hidden></p><div id="picker"></div></div>
++      <div id="voicepanel" class="castbody" hidden>
++        <div class="voicerow"><label for="voicesel">Voice</label><select id="voicesel"></select><button type="button" class="iconbtn2" id="voicetry" aria-label="hear this voice" title="hear this voice"><svg viewBox="0 0 16 16" width="19" height="19" aria-hidden="true"><path d="M5.5 3.3v9.4L12.7 8z" fill="currentColor"/></svg></button></div>
++        <div class="voicefrom"><label for="voicesrc">from</label><select id="voicesrc"></select><span id="voicenote" class="note2"></span></div>
++      </div>
++      <input type="file" id="file" accept=".vrm,.glb,model/gltf-binary" hidden>
++    </section>
+     <form id="live" class="live">
+       <p id="status" class="status" role="status"></p>
+       <div class="say" id="sayrow"><button type="button" class="mebtn" id="mebtn" aria-haspopup="dialog" aria-label="Who you are here"></button><textarea id="say" rows="1" placeholder="say something to them" aria-label="Say something to them"></textarea><button class="btn" type="submit">Say it</button></div>
+@@ -82,15 +93,6 @@
+   <div class="dlgbody"><ul id="scenelist" class="scenelist"></ul><p class="note2" id="scenenote"></p></div>
+   <p class="actions"><button type="button" class="btn" data-close>Close</button></p>
+ </dialog>
+-<dialog id="castdlg" class="dlg sdlg" aria-labelledby="castdlg-h">
+-  <h2 id="castdlg-h">Cast</h2>
+-  <div class="dlgbody"><div id="castwho" class="ears" role="group" aria-label="Who"></div><p id="castme" class="note2" hidden></p>
+-    <div class="voicerow"><label for="voicesel">Voice</label><select id="voicesel"></select><button type="button" class="iconbtn2" id="voicetry" aria-label="hear this voice" title="hear this voice"><svg viewBox="0 0 16 16" width="19" height="19" aria-hidden="true"><path d="M5.5 3.3v9.4L12.7 8z" fill="currentColor"/></svg></button></div>
+-    <div class="voicefrom"><label for="voicesrc">from</label><select id="voicesrc"></select><span id="voicenote" class="note2"></span></div>
+-    <ul id="bodygrid" class="bodygrid"></ul>
+-    <p class="note2" id="vrmnote">Any <b>.vrm</b> works: add one here, or drop it on someone on the stage. It stays in this browser.</p><p class="note2 credit" id="credit"></p></div>
+-  <p class="actions"><button type="button" class="btn" id="addbody">Add a .vrm</button><button type="button" class="btn" data-close>Done</button><input type="file" id="file" accept=".vrm,.glb,model/gltf-binary" hidden></p>
+-</dialog>
+ <dialog id="sharedlg" class="dlg sdlg" aria-labelledby="sharedlg-h">
+   <h2 id="sharedlg-h">Share this scene</h2>
+   <div class="dlgbody"><p id="sharenote" class="note2"></p></div>
+diff --git a/stage/lighten.js b/stage/lighten.js
+new file mode 100644
+index 0000000..838b349
+--- /dev/null
++++ b/stage/lighten.js
+@@ -0,0 +1,30 @@
++// stage/lighten.js: a character's file, made light. Most of one is its pictures, often four times the size anything here
++// shows them at; they're drawn again, no more than `max` pixels a side, and the rest of the file stays byte for byte. A phone
++// has room for a whole cast that way, and it opens at once the next time. Back office uses this file as it is.
++const canvas = (w, h) => (globalThis.OffscreenCanvas ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h }));
++const blobOf = (c, type, quality) => (c.convertToBlob ? c.convertToBlob({ type, quality }) : new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), type, quality)));
++
++/** a .vrm's bytes, its pictures (by number) and the one that's only its thumbnail. null when it isn't one */
++export function open(buf) {
++  const D = new DataView(buf); if (buf.byteLength < 28 || D.getUint32(0, true) !== 0x46546c67) return null; const n = D.getUint32(12, true), g = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, n))), bin = new Uint8Array(buf, 28 + n, D.getUint32(20 + n, true));
++  const x = g.extensions || {}, t0 = x.VRM && x.VRM.meta ? x.VRM.meta.texture : null, one = x.VRMC_vrm && x.VRMC_vrm.meta ? x.VRMC_vrm.meta.thumbnailImage : t0 != null && t0 >= 0 && g.textures && g.textures[t0] ? g.textures[t0].source : null, used = new Set((g.textures || []).filter((_, i) => i !== t0).map((t) => t.source));
++  return { g, views: g.bufferViews.map((v) => bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength)), thumb: one != null && !used.has(one) ? one : -1 };
++}
++/** the same file with these views in it */
++export function close({ g, views }) {
++  let at = 0; const put = g.bufferViews.map((v, i) => { at += (4 - (at % 4)) % 4; const o = at; at += views[i].length; return { ...v, byteOffset: o, byteLength: views[i].length }; }); at += (4 - (at % 4)) % 4;
++  let j = new TextEncoder().encode(JSON.stringify({ ...g, bufferViews: put, buffers: [{ byteLength: at }] })); const n = j.length + ((4 - (j.length % 4)) % 4), out = new Uint8Array(28 + n + at), D = new DataView(out.buffer); out.fill(32, 20 + j.length, 20 + n); out.set(j, 20);
++  for (const [o, v] of [[0, 0x46546c67], [4, 2], [8, out.length], [12, n], [16, 0x4e4f534a], [20 + n, at], [24 + n, 0x004e4942]]) D.setUint32(o, v, true); put.forEach((v, i) => out.set(views[i], 28 + n + v.byteOffset)); return out.buffer;
++}
++export async function lighten(buf, max = 1024) {
++  let f; try { f = open(buf); } catch { return buf; } if (!f || !globalThis.createImageBitmap) return buf; let less = 0;
++  for (const [i, im] of (f.g.images || []).entries()) {
++    if (im.bufferView == null) continue; const was = f.views[im.bufferView]; try {
++      if (i === f.thumb) { const b = await blobOf(canvas(1, 1), "image/png"); f.views[im.bufferView] = new Uint8Array(await b.arrayBuffer()); im.mimeType = b.type; less += was.length; continue; }
++      const p = await createImageBitmap(new Blob([was], { type: im.mimeType || "image/png" })), k = Math.min(1, max / Math.max(p.width, p.height)); if (k === 1 && was.length < 600e3) { p.close(); continue; }
++      const c = canvas(Math.max(1, Math.round(p.width * k)), Math.max(1, Math.round(p.height * k))), d = c.getContext("2d"); d.imageSmoothingQuality = "high"; d.drawImage(p, 0, 0, c.width, c.height); p.close(); const b = await blobOf(c, "image/webp", 0.9);      // (a browser that doesn't write webp gives a png)
++      if (k < 1 || b.size < was.length * 0.8) { f.views[im.bufferView] = new Uint8Array(await b.arrayBuffer()); im.mimeType = b.type; less += was.length - b.size; }
++    } catch { /* that picture stays as it was */ }
++  }
++  return less ? close(f) : buf;
++}
+diff --git a/stage/picker.css b/stage/picker.css
+new file mode 100644
+index 0000000..7bde849
+--- /dev/null
++++ b/stage/picker.css
+@@ -0,0 +1,43 @@
++/* picking who somebody looks like (picker.js). It takes the page's own colors: --paper --ink --dim --line --well --accent --on-accent --bad, and --ui for its type */
++.pk { display: grid; gap: 10px; align-content: start; min-width: 0; }
++.pkbar { display: flex; align-items: center; gap: 6px; }
++.pkq { flex: 1 1 0; min-width: 0; min-height: 42px; margin: 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 21px; background: var(--paper); color: var(--ink); font: 16px/1.3 var(--ui); -webkit-appearance: none; appearance: none; }
++.pkq::placeholder { color: var(--dim); }
++.pkb { display: grid; place-items: center; flex: none; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: var(--well); color: var(--ink); cursor: pointer; }
++.pkb[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
++.pkb[aria-pressed="true"] path { fill: currentColor; }
++.pksets { display: flex; gap: 6px; margin: 0 -14px; padding: 1px 14px; overflow-x: auto; scrollbar-width: none; }
++.pksets::-webkit-scrollbar { display: none; }
++.pkc { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font: 13.5px/1.3 var(--ui); white-space: nowrap; cursor: pointer; }
++.pkc small { color: var(--dim); font-size: 12px; }
++.pkc[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
++.pkwho { display: flex; align-items: center; gap: 4px; min-height: 22px; }
++.pknote { flex: 0 1 auto; margin: 0; color: var(--dim); font: 13px/1.4 var(--ui); }
++.pknote.bad { color: var(--bad, #b3261e); }
++.pkstar { flex: none; width: 34px; height: 34px; margin: -6px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); font: 19px/1 var(--ui); cursor: pointer; }
++.pkstar[hidden] { display: none; }
++.pklist { display: grid; gap: 18px; min-width: 0; }
++.pkset { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 900px; }
++.pkset h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin: 0 0 8px; font: 650 15px/1.3 var(--ui); }
++.pkset h3 small { color: var(--dim); font: 12.5px/1.3 var(--ui); }
++.pkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 0; padding: 2px; list-style: none; }
++.pkgrid li { position: relative; min-width: 0; }
++.pkt { display: grid; gap: 4px; width: 100%; padding: 0 0 7px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: 12.5px/1.25 var(--ui); text-align: center; cursor: pointer; }
++.pkpic { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 14px; background: var(--well); }
++.pkpic img { width: 100%; height: 100%; object-fit: contain; padding: 5px; transition: transform 0.18s; }
++.pkpic.face img { object-fit: cover; padding: 0; }
++.pkt:hover .pkpic img { transform: scale(1.05); }
++.pkno { color: var(--dim); font: 650 26px var(--ui); }
++.pkn { padding: 0 4px; overflow-wrap: anywhere; }
++.pkt:focus-visible { outline: 0; }
++.pkt:focus-visible .pkpic { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent); }
++.pkt[aria-pressed="true"] .pkpic { box-shadow: inset 0 0 0 2.5px var(--accent); }
++.pkt[aria-pressed="true"] .pkn { font-weight: 650; }
++.pkt.add .pkpic { border: 1.5px dashed var(--line); background: none; color: var(--dim); }
++.pkgrid li.star .pkpic::before { content: "★"; position: absolute; right: 7px; top: 4px; z-index: 1; font: 13px/1.3 var(--ui); }
++.pkgrid li.busy .pkpic img { opacity: 0.4; }
++.pkgrid li.busy .pkpic::after { content: ""; position: absolute; width: 38px; height: 38px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p, 4) * 1%), var(--line) 0); -webkit-mask: radial-gradient(closest-side, transparent 74%, #000 76%); mask: radial-gradient(closest-side, transparent 74%, #000 76%); }
++.pkx { position: absolute; right: 4px; top: 4px; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: var(--paper); color: var(--dim); font: 16px/1 var(--ui); cursor: pointer; }
++.pkmore { justify-self: center; }
++.pkempty { margin: 6px 0; color: var(--dim); font: 14px/1.5 var(--ui); }
++@media (prefers-reduced-motion: reduce) { .pkpic img { transition: none; } }
+diff --git a/stage/picker.js b/stage/picker.js
+new file mode 100644
+index 0000000..3312a2d
+--- /dev/null
++++ b/stage/picker.js
+@@ -0,0 +1,92 @@
++// stage/picker.js: picking who somebody looks like, from everyone on the list (roster.js): by what they're called or what
++// they look like, by set, by the ones you've starred, or by luck. It draws itself into whatever it's given and knows nothing
++// of the page around it; what's picked goes to pick(). Back office uses this file, and its styles, as they are.
++import * as R from "./roster.js";
++
++const el = (tag, x = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(x)) if (v != null && v !== false) { if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k === "text") e.textContent = v; else e.setAttribute(k, v === true ? "" : v); } e.append(...kids.filter((k) => k != null && k !== false)); return e; };
++const icon = (d) => new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="19" height="19" aria-hidden="true">${d}</svg>`, "image/svg+xml").documentElement, line = 'fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"';
++const DICE = `<rect x="2.5" y="2.5" width="11" height="11" rx="2.6" ${line}/><g fill="currentColor"><circle cx="5.6" cy="5.6" r="1"/><circle cx="10.4" cy="5.6" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="5.6" cy="10.4" r="1"/><circle cx="10.4" cy="10.4" r="1"/></g>`, STAR = `<path d="M8 2.2l1.75 3.7 4 .5-2.95 2.8.76 4L8 11.25 4.44 13.2l.76-4L2.25 6.4l4-.5z" ${line}/>`, PLUS = `<path d="M8 3.2v9.6M3.2 8h9.6" ${line}/>`;
++const MANY = 150, count = (n) => n.toLocaleString("en-US");
++/** the picture of someone on the list */
++export const pictureOf = (key, base) => `${base}${key.slice(4).replace(":", "/")}.webp`;
++
++/**
++ * root: where it goes. base: the folder roster.json and the pictures are in. here(): the app's own, [{ key, name, src, mine }];
++ * who(): whose turn it is, a card { name, tagline, persona }, or null; on(): what they wear now; about(key): a line about one
++ * that isn't on the list; pick(key, progress) → a promise, false when it didn't work; stars: { get() → [keys], set(keys) };
++ * lately() → [keys]; add(): a file of your own; drop(key): take one of yours out; keys: where its keys work (/ find, s star,
++ * r surprise me, and the arrows from one to the next)
++ */
++export function createPicker(root, { base, here = () => [], who = () => null, on = () => "", about = () => "", pick, stars, lately = () => [], add = null, drop = null, keys = root }) {
++  let all = [], by = new Map(), group = "", q = "", starred = false, busy = "", more = new Set(), bad = "", going = 0;
++  const box = el("input", { type: "search", class: "pkq", placeholder: "cat, pirate, robot…", "aria-label": "Find a body by its name or its looks", autocomplete: "off", spellcheck: "false", enterkeyhint: "search" });
++  const dice = el("button", { type: "button", class: "pkb", "aria-label": "Surprise me", title: "surprise me (r)", onclick: () => roll() }, icon(DICE)), fav = el("button", { type: "button", class: "pkb", "aria-pressed": "false", "aria-label": "Only the starred ones", title: "only the starred ones", onclick: () => { starred = !starred; draw(); } }, icon(STAR));
++  const sets = el("div", { class: "pksets", role: "group", "aria-label": "Which ones" }), note = el("p", { class: "pknote", role: "status" }), star = el("button", { type: "button", class: "pkstar", onclick: () => flip(on()) }), row = el("div", { class: "pkwho" }, note, star), list = el("div", { class: "pklist" });
++  root.classList.add("pk"); root.replaceChildren(el("div", { class: "pkbar" }, box, dice, fav), sets, row, list);
++
++  // ---------- one of them ----------
++  const nameOf = (key) => (by.get(key) || here().find((x) => x.key === key) || { name: "" }).name;
++  function tile(x) {
++    const mine = !!x.mine, src = x.src != null ? x.src : pictureOf(x.key, base), had = stars.get().includes(x.key), worn = on() === x.key;
++    return el("li", { "data-key": x.key, class: `${had ? "star" : ""}${busy === x.key ? " busy" : ""}` }, el("button", { type: "button", class: "pkt", "aria-pressed": worn ? "true" : "false", title: x.like ? `${x.name}: ${x.like}` : x.name, onclick: () => choose(x.key) },
++      el("span", { class: `pkpic${x.face || x.group === "squaddies" ? " face" : ""}` }, src ? el("img", { src, alt: "", loading: "lazy", decoding: "async" }) : el("span", { class: "pkno", text: [...x.name][0] || "?" })), el("span", { class: "pkn", text: x.name })), mine && drop ? el("button", { type: "button", class: "pkx", "aria-label": `Take ${x.name} out of this browser`, title: "take it out of this browser", text: "×", onclick: () => drop(x.key) }) : null);
++  }
++  const grid = (xs, ...rest) => el("ul", { class: "pkgrid" }, ...xs.map(tile), ...rest), part = (title, small, xs, x = {}, ...rest) => el("section", { class: "pkset", ...x }, el("h3", {}, title, small ? el("small", { text: small }) : null), grid(xs, ...rest));
++
++  // ---------- all of them ----------
++  function drawSets() {
++    const chip = (id, name, n) => el("button", { type: "button", class: "pkc", "aria-pressed": group === id ? "true" : "false", onclick: () => { group = id; draw(); top(); } }, name, n ? el("small", { text: count(n) }) : null);
++    sets.replaceChildren(chip("", "All"), ...R.GROUPS.map((g) => chip(g.id, g.name, all.filter((x) => x.group === g.id).length)));
++  }
++  /** what they wear now, whose work it is, and a star for it; or what went wrong */
++  function drawNote() {
++    const k = on(), x = by.get(k), g = x && R.GROUPS.find((y) => y.id === x.group); note.classList.toggle("bad", !!bad); note.textContent = bad || (busy ? `${nameOf(busy)} is on the way…` : x ? `${x.name} · ${g.name}, by ${g.by} · free for anyone (CC0)` : about(k)); star.hidden = !x || !!busy;
++    const had = stars.get().includes(k); star.textContent = had ? "★" : "☆"; star.setAttribute("aria-pressed", had ? "true" : "false"); star.setAttribute("aria-label", had ? `Unstar ${nameOf(k)}` : `Star ${nameOf(k)}`); star.title = had ? "starred (s)" : "star it, to find it again (s)";
++  }
++  /** those it could be right now, the way they're shown */
++  function shown() { const f = stars.get(); let xs = R.find(all, q); if (group) xs = xs.filter((x) => x.group === group); if (starred) xs = xs.filter((x) => f.includes(x.key)); return xs; }
++  function draw() {
++    fav.setAttribute("aria-pressed", starred ? "true" : "false"); drawSets(); drawNote(); const own = here(), plain = !q.trim() && !starred, xs = shown();
++    if (!plain) {
++      const mine = own.filter((x) => (starred ? false : x.name.toLowerCase().includes(q.trim().toLowerCase()))), got = [...(group ? [] : mine), ...xs], cut = more.has("found") ? got : got.slice(0, MANY);
++      list.replaceChildren(got.length ? part(starred ? "Starred" : `${count(got.length)} found`, "", cut) : el("p", { class: "pkempty", text: starred && !stars.get().length ? "Nothing starred yet. Pick someone, then the ☆ beside their name." : "Nobody like that. Try what they look like: robot, fruit, old, blue, hat." }), rest("found", got.length - cut.length)); return;
++    }
++    const parts = [];
++    if (!group) {
++      const f = [...new Set([...stars.get(), ...lately()])].map((k) => by.get(k)).filter(Boolean).slice(0, 12), card = who(), fits = card ? R.suits(all, card) : [];
++      if (fits.length) parts.push(part(`Might suit ${card.name}`, "", fits)); if (f.length) parts.push(part("Starred and lately", "", f));
++      parts.push(part("On this stage", "", own, {}, add ? el("li", {}, el("button", { type: "button", class: "pkt add", onclick: add }, el("span", { class: "pkpic" }, icon(PLUS)), el("span", { class: "pkn", text: "Your own .vrm" }))) : null));
++    }
++    const mine = new Set(own.map((x) => x.is).filter(Boolean));       // (some of them live here already, lighter)
++    for (const [set, S] of Object.entries(R.SETS)) { const g = R.GROUPS.find((y) => y.id === S.group); if (group && g.id !== group) continue; const ys = xs.filter((x) => x.set === set && !mine.has(x.key)); if (!ys.length) continue; const cut = g.big && !more.has(set) ? ys.slice(0, 24) : ys; parts.push(part(S.name || g.name, `by ${g.by}${g.big ? `, ${g.big}` : ""}`, cut), rest(set, ys.length - cut.length)); }
++    if (!all.length) parts.push(el("p", { class: "pkempty", text: bad ? "" : "The rest are on their way…" })); list.replaceChildren(...parts.filter(Boolean));
++  }
++  const rest = (id, n) => (n > 0 ? el("button", { type: "button", class: "btn pkmore", onclick: () => { more.add(id); draw(); }, text: `Show the other ${count(n)}` }) : "");
++  const tilesOf = (key) => [...list.querySelectorAll("li[data-key]")].filter((li) => li.dataset.key === key), top = () => { let p = root; while (p && p.scrollHeight <= p.clientHeight + 1) p = p.parentElement; if (p) p.scrollTop = 0; };
++  /** who's worn, marked, with nothing drawn again */
++  function mark() { for (const li of list.querySelectorAll("li[data-key]")) { const b = li.firstChild, w = li.dataset.key === on(); if ((b.getAttribute("aria-pressed") === "true") !== w) b.setAttribute("aria-pressed", w ? "true" : "false"); li.classList.toggle("busy", li.dataset.key === busy); li.classList.toggle("star", stars.get().includes(li.dataset.key)); } drawNote(); }
++  /** the last one asked for is the one they get */
++  async function choose(key) {
++    if (busy === key) return; const n = ++going; busy = key; bad = ""; mark(); const said = await Promise.resolve(pick(key, (p) => { if (n === going) for (const li of tilesOf(key)) li.style.setProperty("--p", String(Math.round(p * 100))); })).then((r) => (typeof r === "string" ? r : ""), (e) => (e && e.message) || "That one didn't work."); if (n !== going) return; busy = ""; bad = said; mark();
++  }
++  function flip(key) { if (!by.has(key)) return; const f = stars.get(); stars.set(f.includes(key) ? f.filter((k) => k !== key) : [key, ...f]); if (starred) draw(); else mark(); }
++  function roll() { const xs = shown().filter((x) => x.key !== on() && (group || q.trim() || starred || x.group !== "squaddies")); if (!xs.length) return; const x = xs[Math.floor(Math.random() * xs.length)], li = tilesOf(x.key).at(-1); choose(x.key); if (li) li.scrollIntoView({ block: "center" }); }
++
++  let wait = 0; box.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => { q = box.value; more.delete("found"); draw(); top(); }, 90); });
++  keys.addEventListener("keydown", (e) => {
++    if (e.ctrlKey || e.metaKey || e.altKey || root.closest("[hidden]") || (e.target !== box && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))) return; const typing = e.target === box, b = e.target.closest(".pkt"), go = (x) => { if (x) { x.focus(); x.scrollIntoView({ block: "nearest" }); } };
++    if (e.key === "Escape" && (q || typing)) { e.preventDefault(); e.stopPropagation(); if (q) { box.value = q = ""; draw(); } else box.blur(); return; } if (typing) { if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); go(list.querySelector(".pkt")); } return; }
++    if (e.key === "/") { e.preventDefault(); box.focus(); box.select(); } else if (e.key === "s") flip(b ? b.parentElement.dataset.key : on()); else if (e.key === "r") roll(); else if (b && e.key.startsWith("Arrow")) {
++      const ts = [...list.querySelectorAll(".pkt")], i = ts.indexOf(b), r = b.getBoundingClientRect(); e.preventDefault(); e.stopPropagation(); if (e.key === "ArrowRight") return go(ts[i + 1]); if (e.key === "ArrowLeft") return go(ts[i - 1]); const down = e.key === "ArrowDown";
++      // up and down: whoever is nearest in the next row, whichever set that's in
++      let best = null, d = Infinity, y = null; for (let j = i; ts[j]; j += down ? 1 : -1) { const t = ts[j].getBoundingClientRect(); if (Math.abs(t.top - r.top) < 4) continue; if (y == null) y = t.top; if (Math.abs(t.top - y) > 4) break; const far = Math.abs(t.left - r.left); if (far < d) { d = far; best = ts[j]; } } go(best || (down ? null : box));
++    }
++  });
++  const api = {
++    /** drawn again, for whoever's turn it is now */
++    draw, mark, focus: () => box.focus(),
++    /** the list, fetched the first time it's wanted */
++    async load() { try { all = await R.load(base); by = new Map(all.map((x) => [x.key, x])); bad = ""; } catch (e) { bad = `Everyone else didn't load: ${e.message}`; } draw(); return all; },
++  };
++  return api;
++}
+diff --git a/stage/roster.js b/stage/roster.js
+new file mode 100644
+index 0000000..e385186
+--- /dev/null
++++ b/stage/roster.js
+@@ -0,0 +1,87 @@
++// stage/roster.js: everyone who can be cast, beyond the seven who live here. It's the list Skoot Park's riders come from:
++// the characters in the Open Source Avatars registry that are free for anything (CC0), 1,274 of them. roster/roster.json has
++// their names, what they look like and where each one's file is; a file is fetched when somebody's cast as it, from Skoot's
++// copies first and else from its own home (Arweave, IPFS or GitHub), and this browser holds on to the last few. A character
++// goes by the same key here as in Skoot: osa:<set>:<number>. No DOM: the page, Back office and the tests import it.
++export const SETS = {
++  "100avatars-r1": { group: "100avatars", name: "100Avatars, round 1" }, "100avatars-r2": { group: "100avatars", name: "100Avatars, round 2" }, "100avatars-r3": { group: "100avatars", name: "100Avatars, round 3" },
++  "NeonGlitch86-collection": { group: "neonglitch86" }, toxsam: { group: "toxsam" }, "halloween-rising": { group: "halloween" }, "xmas-chibis": { group: "xmas" }, "grifters-squaddies": { group: "squaddies" },
++};
++export const GROUPS = [
++  { id: "100avatars", name: "100Avatars", by: "Polygonal Mind" }, { id: "neonglitch86", name: "NeonGlitch86", by: "NeonGlitch86" }, { id: "toxsam", name: "ToxSam", by: "ToxSam" },
++  { id: "halloween", name: "Halloween Rising", by: "Polygonal Mind" }, { id: "xmas", name: "Xmas Chibis", by: "Polygonal Mind" }, { id: "squaddies", name: "Grifters Squaddies", by: "ToxSam", big: "about 14 MB each" },
++];
++const TYPES = ["Shady", "Gouge", "Wretch", "Flimflam"], BUILDS = ["Standard Issue", "Lanky Giant", "Streaker", "Chubster", "Pint Sizer"], FIXED = { TInsel: "Tinsel", "Fox Cold": "Fox" };
++const COPIES = "https://cdn.skootr.quest/riders/osa/", HOMES = { ar: ["https://arweave.net/"], ipfs: ["https://ipfs.filebase.io/ipfs/", "https://gw.ipfs-lens.dev/ipfs/", "https://ipfs.orbitor.dev/ipfs/"] };
++const spaced = (s) => s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/\s+/g, " ").trim(), pad = (n) => String(n).padStart(3, "0");
++
++/** drawn with their back to everyone */
++export const TURNED = new Set(["osa:NeonGlitch86-collection:11"]);
++/** is this the key of someone on the list? (a link's too: check before using it) */
++export const isKey = (k) => typeof k === "string" && /^osa:[A-Za-z0-9-]{1,40}:\d{1,4}$/.test(k) && Object.hasOwn(SETS, k.split(":")[1]);
++
++/** roster.json, read: [{ key, name, note, like, group, set, no, url, hay }], in its order. like: what they look like, in a few words */
++export function read(d) {
++  const all = [];
++  for (const set of d.order) {
++    const c = d.c[set], S = SETS[set]; if (!c || !S) continue; const G = GROUPS.find((g) => g.id === S.group), names = c.names ? c.names.split("|") : null, toks = c.tok ? c.tok.split(",") : null, num = c.num ? c.num.split(",") : null, urls = String(c.url || "").split("|"), types = c.types ? c.types.split("|") : null, type = c.type && types ? c.type.split(",") : null, looks = c.like ? c.like.split("|") : null;
++    for (let i = 0; i < (names || toks || []).length; i++) {
++      let name = names ? spaced(names[i]) : `Squaddie ${toks[i]}`, note = "", no = 0;
++      if (num) { no = +num[i]; note = "#" + pad(no); } else if (toks) { no = +toks[i]; note = [TYPES[+c.type[i]], BUILDS[+c.size[i]]].filter(Boolean).join(", "); } else if (type) { const t = types[+type[i]]; note = FIXED[t] || t; } else if (set === "halloween-rising") { const [who, look = ""] = names[i].split(":"); name = who.trim(); note = look.trim(); }
++      const like = [looks ? looks[i] : "", (c.kinds || {})[type ? note : name] || "", c.all || ""].filter(Boolean).join(" ");
++      all.push({ key: `osa:${set}:${i}`, name, note, like, no, group: S.group, set, url: (c.pre || "") + (urls[i] || ""), hay: [name, names ? names[i] : "", note, like, S.name || "", G.name, G.by].join(" ").toLowerCase() });
++    }
++  }
++  return all;
++}
++/** the ones who have every word of q in their name, their looks, their kind, their set or its maker; the names first. A number is a number (#37 is 37, not 370) */
++export function find(all, q) {
++  const words = String(q || "").toLowerCase().split(/[\s,]+/).filter(Boolean); if (!words.length) return all;
++  const at = (x, w) => { const n = /^#?(\d+)$/.exec(w); if (n) return x.no === +n[1] ? 3 : 0; const name = x.name.toLowerCase().split(/[ -]/), all = x.hay.split(/[ ,-]+/); let s = 0; for (const v of w.length > 3 && w.endsWith("s") ? [w, w.slice(0, -1)] : [w]) s = Math.max(s, name.some((y) => y.startsWith(v)) ? 3 : all.includes(v) ? 2 : all.some((y) => y.startsWith(v)) ? 1 : 0); return s; };
++  return all.map((x) => [x, words.map((w) => at(x, w))]).filter(([, s]) => s.every(Boolean)).map(([x, s]) => [x, s.reduce((a, b) => a + b, 0)]).sort((a, b) => b[1] - a[1]).map(([x]) => x);
++}
++// what someone can be that somebody on the list looks like
++const PARTS = new Set(("pirate witch wizard vampire robot android alien knight king queen princess skeleton ghost spirit zombie cat dog fox rabbit bunny bear frog shark tiger wolf werewolf mermaid fairy pixie angel devil demon clown jester ninja samurai astronaut cosmonaut mummy gnome elf santa " +
++  "snowman dragon dinosaur goblin troll cyclops ogre yeti deer reindeer penguin turtle cow unicorn squirrel mouse raccoon possum bat bee moth snake goat sheep ram snail slug octopus squid axolotl genie punk hacker sailor captain mafia gangster businessman boss grandma grandpa teacher mathematics nurse thief " +
++  "burglar reporter cowboy farmer wrestler warrior sorcerer magician superhero villain monster slime flower mushroom scarecrow golem frankenstein mariachi priest judge postman soldier diver chess").split(" "));
++/** the ones who look like who this is: what they're called, their tagline, and what the first of their persona says they are. [] when nothing says */
++export function suits(all, card, most = 6) {
++  const words = (t) => String(t || "").toLowerCase().split(/[^\p{L}]+/u).map((w) => (PARTS.has(w) ? w : w.endsWith("s") && PARTS.has(w.slice(0, -1)) ? w.slice(0, -1) : "")).filter(Boolean), c = card || {}, on = new Map(), add = (t, k) => { for (const w of new Set(words(t))) on.set(w, (on.get(w) || 0) + k); };
++  add(c.name, 3); add(c.tagline, 3); add(String(c.persona || "").split(/(?<=[.!?])\s|\n/)[0], 2); let seed = 7; for (const ch of String(c.name || "")) seed = (seed * 33 + ch.codePointAt(0)) >>> 0;
++  const dice = (x) => { let h = seed; for (const ch of x.key) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return (h >>> 0) / 4294967296; }, name = String(c.name || "").toLowerCase();
++  return all.filter((x) => x.group !== "squaddies").map((x) => { const has = new Set(x.hay.split(/[ ,]+/)); let s = x.name.toLowerCase() === name ? 9 : 0; for (const [w, k] of on) if (has.has(w)) s += k; return [x, s]; }).filter(([, s]) => s >= 2).sort((a, b) => b[1] - a[1] || dice(b[0]) - dice(a[0])).slice(0, most).map(([x]) => x);
++}
++/** where someone's file is, the best place first */
++export function placesOf(x) {
++  const [kind, id] = [x.url.slice(0, x.url.indexOf(":")), x.url.slice(x.url.indexOf(":") + 1)], big = !!(GROUPS.find((g) => g.id === x.group) || {}).big;
++  return [...(big ? [] : [COPIES + x.set + "/" + x.key.split(":")[2] + ".vrm"]), ...(kind === "https" ? [x.url] : (HOMES[kind] || []).map((h) => h + id))];
++}
++
++let list = null;
++/** the list itself, fetched once. base: the folder it's in */
++export const load = (base = new URL("./roster/", import.meta.url).href) => (list = list || fetch(base + "roster.json").then((r) => { if (!r.ok) throw new Error(`the list didn't load (${r.status}).`); return r.json(); }).then(read).catch((e) => { list = null; throw e; }));
++
++// ---------- a file: from this browser, or from wherever it is ----------
++const KEEP = 24, SHELF = "havre-bodies", at = (key) => "https://bodies.invalid/" + key.slice(4).replace(":", "/"), going = new Map();
++const shelf = () => (globalThis.caches ? caches.open(SHELF) : Promise.reject(new Error("no shelf")));
++async function kept(key) { try { const c = await shelf(), r = await c.match(at(key)); if (!r) return null; const b = await r.arrayBuffer(); keep(key, b); return b; } catch { return null; } }
++/** the newest last; the oldest make room */
++async function keep(key, buf) { try { const c = await shelf(); await c.delete(at(key)); await c.put(at(key), new Response(buf, { headers: { "content-type": "model/gltf-binary" } })); const all = await c.keys(); for (const old of all.slice(0, Math.max(0, all.length - KEEP))) await c.delete(old); } catch { /* fetched again next time, then */ } }
++/** gives up when the answer takes 12 seconds, or the rest of it stands still for 20 */
++async function bring(url, progress, signal) {
++  const off = new AbortController(), stop = () => off.abort(); if (signal) { if (signal.aborted) stop(); signal.addEventListener("abort", stop, { once: true }); } let t = setTimeout(stop, 12000); const again = () => { clearTimeout(t); t = setTimeout(stop, 20000); };
++  try {
++    const r = await fetch(url, { signal: off.signal, mode: "cors", credentials: "omit", referrerPolicy: "no-referrer" }); if (!r.ok) throw new Error(String(r.status)); again(); const total = +r.headers.get("content-length") || 0, rd = r.body.getReader(), parts = []; let n = 0;
++    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; again(); if (n > 60e6) throw new Error("it's too big."); progress(total ? Math.min(1, n / total) : 0); }
++    const b = new Uint8Array(n); let o = 0; for (const p of parts) { b.set(p, o); o += p.length; } if (b[0] !== 0x67 || b[1] !== 0x6c || b[2] !== 0x54 || b[3] !== 0x46) throw new Error("what came isn't a character."); return b.buffer;
++  } finally { clearTimeout(t); if (signal) signal.removeEventListener("abort", stop); }
++}
++/** someone's file, by key. progress(0 to 1); light(bytes) → what to keep of it (lighten.js). Asked for twice at once, it's still fetched once */
++export function get(key, { progress = () => {}, light = (b) => b, base } = {}) {
++  const g = going.get(key); if (g) { g.tell.push(progress); return g.done; } const tell = [progress], say = (p) => { for (const f of tell) f(p); };
++  const done = (async () => {
++    const had = await kept(key); if (had) return had; const x = (await load(base)).find((y) => y.key === key); if (!x) throw new Error("nobody goes by that any more."); let why = null;
++    for (const u of placesOf(x)) { try { const b = await light(await bring(u, say)); keep(key, b); return b; } catch (e) { why = e; } } throw new Error(`${x.name} didn't come: ${why && why.name === "AbortError" ? "it took too long." : navigator.onLine === false ? "you're offline." : "try again in a moment."}`);
++  })().finally(() => going.delete(key));
++  going.set(key, { done, tell }); return done;
++}
+diff --git a/stage/share.js b/stage/share.js
+index d0a07f5..f7c65be 100644
+--- a/stage/share.js
++++ b/stage/share.js
+@@ -1,5 +1,6 @@
+ // stage/share.js: a scene in a link. The words, who says them, which body each one wears and what they sound like, squeezed into the part of the
+ // address after the #, which browsers keep to themselves: it's never sent to a server. No DOM: the page and tests import it.
++const BODY = /^(?:[a-z0-9-]{1,40}|osa:[A-Za-z0-9-]{1,40}:\d{1,4})$/;       // (one of the stage's own, or somebody on the list: roster.js)
+ const VOICE = /^[a-z][fm]_[a-z]{2,24}$/;                       // (the names Kokoro gives its voices: any browser with a key can make those)
+ export const V = 1, MOST = { cast: 8, lines: 120, text: 1200, name: 60, title: 120, premise: 600, url: 7800 };
+ const b64 = (u) => { let s = ""; for (const b of u) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+@@ -35,9 +36,9 @@ export async function unpack(hash) {
+     const o = JSON.parse(new TextDecoder().decode(await through(un64(m[1]), new DecompressionStream("deflate-raw"), 400000)));
+     if (!o || o.v !== V || !Array.isArray(o.c) || !Array.isArray(o.l)) return null; const str = (s, n) => (typeof s === "string" ? s.replace(/[\u0000-\u0008\u000b-\u001f]/g, "").slice(0, n) : "");
+     const cast = o.c.slice(0, MOST.cast).map((c, i) => { const name = str(c && c[0], MOST.name).trim() || "Someone"; const voice = str(c && c[2], 40); return { id: "p" + i, name, card: { havre: 1, id: "p" + i, name, ...(VOICE.test(voice) ? { speech: { voice } } : {}) } }; }); if (!cast.length) return null;
+-    const y = Array.isArray(o.y) ? { name: str(o.y[0], MOST.name).trim() || "You", body: /^[a-z0-9-]{1,40}$/.test(str(o.y[1], 40)) ? o.y[1] : "" } : null, asOf = (l) => { const a = l[3] === 0 ? "" : l[3] != null ? str(l[3], MOST.name).trim() : y && y.name !== "You" ? y.name : ""; return a ? { as: a } : {}; };
++    const y = Array.isArray(o.y) ? { name: str(o.y[0], MOST.name).trim() || "You", body: BODY.test(str(o.y[1], 60)) ? o.y[1] : "" } : null, asOf = (l) => { const a = l[3] === 0 ? "" : l[3] != null ? str(l[3], MOST.name).trim() : y && y.name !== "You" ? y.name : ""; return a ? { as: a } : {}; };
+     const lines = o.l.slice(0, MOST.lines).map((l, i) => { const w = Array.isArray(l) ? l[0] : null, who = w === -1 ? "narrator" : w === -2 ? "you" : cast[w] && cast[w].id; return who ? { id: "x" + i, who, text: str(l[1], MOST.text), at: 0, ...(l[2] === "join" || l[2] === "leave" ? { cast: l[2] } : l[2] === "in" || l[2] === "out" ? { cast: l[2] === "in" ? "join" : "leave", you: true } : {}), ...(who === "you" ? asOf(l) : {}) } : null; }).filter((l) => l && l.text);
+     return { id: "shared", title: str(o.t, MOST.title), premise: str(o.p, MOST.premise), cast, lines, ...(y && y.name !== "You" ? { you: { id: "", name: y.name, about: "" } } : {}), ...(y && y.body !== "seat" ? { onstage: true } : {}),
+-      bodies: { ...Object.fromEntries(cast.map((c, i) => [c.id, /^[a-z0-9-]{1,40}$/.test(str(o.c[i][1], 40)) ? o.c[i][1] : ""])), ...(y && y.body !== "seat" ? { you: y.body } : {}) } };
++      bodies: { ...Object.fromEntries(cast.map((c, i) => [c.id, BODY.test(str(o.c[i][1], 60)) ? o.c[i][1] : ""])), ...(y && y.body !== "seat" ? { you: y.body } : {}) } };
+   } catch { return null; }
+ }
+diff --git a/stage/show.js b/stage/show.js
+index d3a150e..d5b5040 100644
+--- a/stage/show.js
++++ b/stage/show.js
+@@ -38,12 +38,19 @@ export class Show {
+   // ---------- who's in it ----------
+   async cast(id, vrm, tune = {}) {
+     const M = await movesOf(); this.drop(id); const A = new Actor(vrm, M, tune, hash(id) % 1e6); A.id = id; this.actors.set(id, A); this.S.add(A.root); this.heads.set(id, new T.Vector3(0, 1.4, 0));
+-    A.root.traverse((o) => { if (o.isMesh) o.castShadow = true; }); const s = this.plot && (this.run ? this.run.b.state : this.plot.first)[id]; this.put(A, s); A.update(1 / 60); A.root.updateMatrixWorld(true); A.eyes(this.heads.get(id)); return A;
++    A.root.traverse((o) => { if (o.isMesh) o.castShadow = true; }); const s = this.plot && (this.run ? this.run.b.state : this.plot.first)[id]; this.put(A, s); if (this.fit) { if (this.fit === id) this.pose(A); else A.root.visible = false; } A.update(1 / 60); A.root.updateMatrixWorld(true); A.eyes(this.heads.get(id)); return A;
+   }
+   drop(id) { const A = this.actors.get(id); if (A) { A.dispose(T.VRMUtils); this.actors.delete(id); } }
+   clear() { for (const id of [...this.actors.keys()]) this.drop(id); }
+   put(A, s) { if (!s) { A.root.visible = false; return; } A.root.visible = true; const seat = SPOTS[s.spot] && SPOTS[s.spot].seat; A.place(s, s.how, seat ? { h: s.h, y: seat } : null); }
+ 
++  /** someone comes to the front on their own, turned to you, to be dressed. "": that's done, and everyone's back where the words had got to */
++  fitting(id) {
++    const had = this.fit; this.fit = id; if (id) { for (const [o, A] of this.actors) if (o !== id) A.root.visible = false; const A = this.actors.get(id); if (A) this.pose(A); else this.frame({ all: true }, true); return; }
++    if (had && this.plot) { const p = this.playing, n = Math.max(0, this.n); if (this.run && this.run.over) this.rest(n); else this.cue(n); this.playing = p; }
++  }
++  pose(A) { A.hush(); A.root.visible = true; A.place({ x: 0.55, z: 1.05, h: 0.06 }, "stand"); A.feel({}); A.looksAt = this.cam.position; this.frame({ on: [A.id], close: 0, alone: true }, !this.shot || !this.shot.alone); }
++
+   // ---------- the plot, beat by beat ----------
+   use(plot) { this.plot = plot; }
+   /** nobody on: the set by itself */
+@@ -116,6 +123,8 @@ export class Show {
+     const A = this.actors.get(id); if (!A) return ""; const e = this.heads.get(id), cam = new T.PerspectiveCamera(20, 1, 0.1, 40), h = A.at.h + 0.3, up = A.crown * 0.42, d = clamp(A.crown * 5.2, 1.3, 3.4), size = [this.w, this.h, this.R.getPixelRatio()], S = new T.Scene(), was = A.root.visible;
+     cam.position.set(e.x + Math.sin(h) * d, e.y + up + 0.05, e.z + Math.cos(h) * d); cam.lookAt(e.x, e.y + up, e.z); S.add(new T.AmbientLight(0xffffff, 1.6), new T.DirectionalLight(0xffffff, 1.6)); S.children[1].position.set(e.x + 1, 4, e.z + 3); A.root.visible = true; S.add(A.root);
+     this.R.setPixelRatio(1); this.R.setSize(px, px, false); this.R.setClearAlpha(0); this.R.render(S, cam); let u = ""; try { u = this.canvas.toDataURL("image/webp", 0.86); } catch { /* none, then */ }
++    // (one whose head isn't where its face is: all of it, then)
++    if (u) { const c = document.createElement("canvas"); c.width = c.height = 24; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(this.canvas, 0, 0, 24, 24); const D = x.getImageData(0, 0, 24, 24).data; let n = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 90) n++; if (n < 50) { const b = new T.Box3().setFromObject(A.root), m = b.getCenter(new T.Vector3()), far = Math.max(b.max.y - b.min.y, b.max.x - b.min.x) * 3.1; cam.position.set(m.x, m.y, m.z + far); cam.lookAt(m); this.R.render(S, cam); u = this.canvas.toDataURL("image/webp", 0.86); } }
+     this.S.add(A.root); A.root.visible = was; this.R.setClearAlpha(1); this.R.setPixelRatio(size[2]); this.R.setSize(size[0], size[1], false); this.draw(); return u;
+   }
+ 
+@@ -141,7 +150,7 @@ export class Show {
+       for (const [x, z] of [[A.at.x, A.at.z], [A.at.x + (end.x - A.at.x) * k, A.at.z + (end.z - A.at.z) * k]]) { box.expandByPoint(v.set(x - 0.34, foot, z)); box.expandByPoint(v.set(x + 0.34, e.y + A.crown + 0.06, z)); }
+       const w = A.id === s.on[0] ? 2 : 1; h += (Math.cos(A.at.h) < -0.35 ? Math.sign(Math.sin(A.at.h) + 0.2) : Math.sin(A.at.h)) * w; n += w;
+     }
+-    const c = box.getCenter(new T.Vector3()), d = box.getSize(new T.Vector3()), own = people.length === 1 && this.run && SPOTS[(this.run.b.state[people[0].id] || {}).spot], side = own && own.cam != null ? own.cam : n ? clamp(h / n, -1, 1) * (people.length === 1 ? 0.62 : 0.42) : s.bare && !wide ? -0.1 : 0.05, yaw = clamp(side + this.hand.yaw, -1.15, 1.15), pitch = clamp((s.all ? 0.085 : 0.05) + this.hand.pitch, -0.02, 0.95);
++    const c = box.getCenter(new T.Vector3()), d = box.getSize(new T.Vector3()), own = people.length === 1 && !s.alone && this.run && SPOTS[(this.run.b.state[people[0].id] || {}).spot], side = own && own.cam != null ? own.cam : n ? clamp(h / n, -1, 1) * (people.length === 1 ? 0.62 : 0.42) : s.bare && !wide ? -0.1 : 0.05, yaw = clamp(side + this.hand.yaw, -1.15, 1.15), pitch = clamp((s.all ? 0.085 : 0.05) + this.hand.pitch, -0.02, 0.95);
+     // as far back as it takes to fit them in what's uncovered
+     const free = { w: Math.max(60, this.w - this.room.l - this.room.r), h: Math.max(60, this.h - this.room.t - this.room.b) }, tan = Math.tan((this.cam.fov * Math.PI) / 360), need = Math.max(d.y / (2 * tan * (free.h / this.h)), Math.hypot(d.x * Math.cos(yaw), d.z * Math.sin(yaw)) / (2 * tan * (free.w / this.h))) * 1.12;
+     const far = clamp(need + d.z * 0.5, 3.6, wide ? 15 : 24) * this.hand.zoom, y = c.y + Math.sin(pitch) * far + 0.12;
+diff --git a/stage/stage.css b/stage/stage.css
+index b3df41f..69cc653 100644
+--- a/stage/stage.css
++++ b/stage/stage.css
+@@ -126,21 +126,26 @@ li.deaf .bub { color: var(--dim); letter-spacing: 0.25em; }
+ .who3 .face + .face { margin-left: -12px; }
+ .scenelist b { font-weight: 650; overflow-wrap: anywhere; }
+ .scenelist small { color: var(--dim); font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+-#castwho { padding: 2px; margin: -2px; }
++/* the cast: where the script is, so whoever's being dressed stays in view */
++.cast { display: grid; grid-row: 1 / -1; grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; }
++.cast[hidden], .casting .script > :not(.cast, .grip), .casting :is(.hearme, .ntags, .sub) { display: none; }
++.casthead { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 14px 8px; }
++.whos { display: flex; flex: 1 1 0; gap: 6px; min-width: 0; padding: 2px; overflow-x: auto; scrollbar-width: none; }
++.whos::-webkit-scrollbar { display: none; }
++.casttabs { justify-self: start; display: flex; gap: 2px; margin: 0 14px 10px; padding: 3px; border-radius: 999px; background: var(--well); }
++.casttabs[hidden] { display: none; }
++.casttabs button { min-height: 32px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--dim); font: 600 13.5px/1.3 var(--ui); cursor: pointer; }
++.casttabs button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.14); }
++.castbody { display: grid; gap: 10px; align-content: start; grid-row: 3; min-height: 0; padding: 2px 14px calc(18px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
++.castbody[hidden] { display: none; }
++.castbody > * { min-width: 0; }
++.face.fig { object-position: 50% 0; }
+ .voicerow, .voicefrom { display: flex; align-items: center; gap: 8px; min-width: 0; }
+-.voicerow label, .voicefrom label { flex: none; color: var(--dim); font: 14px/1.3 var(--ui); }
+-.voicerow select { flex: 1 1 0; min-width: 0; }
++.voicerow label, .voicefrom label { flex: none; width: 44px; color: var(--dim); font: 14px/1.3 var(--ui); }
++.voicerow select, .voicefrom select { flex: 1 1 0; min-width: 0; }
+ .voicerow .iconbtn2 { flex: none; border-radius: 50%; background: var(--well); }
+-.voicefrom { flex-wrap: wrap; margin-top: -4px; }
+-.voicefrom select { width: auto; max-width: 100%; min-height: 36px; padding: 0 6px; font-size: 14px; }
+-.voicefrom .note2 { flex: 1 1 200px; }
+-.bodygrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+-.bodygrid button { display: grid; justify-items: center; gap: 4px; width: 100%; padding: 8px 6px 9px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--ink); font: 13px/1.25 var(--ui); overflow-wrap: anywhere; cursor: pointer; }
+-.bodygrid button:hover { background: var(--well); }
+-.bodygrid button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+-.bodygrid img, .bodygrid .noface { width: 72px; height: 72px; border-radius: 12px !important; background: var(--well); object-fit: cover; font-size: 26px; }
+-.bodygrid li { position: relative; }
+-.bodygrid .rm { position: absolute; right: 4px; top: 4px; width: 30px; min-width: 0; height: 30px; padding: 0; border: 0; border-radius: 50%; background: var(--paper); color: var(--dim); }
++.voicefrom { flex-wrap: wrap; }
++.voicefrom .note2 { flex: 1 1 100%; }
+ 
+ /* a phone held upright: the stage on top, and under it the script, which gets most of the screen. The handle between them
+    moves; what you do goes in one row, and who to hear it as is behind a button */
+@@ -158,8 +163,11 @@ li.deaf .bub { color: var(--dim); letter-spacing: 0.25em; }
+   #ears .ear { min-height: 40px; }
+   #earbtn { display: grid; }
+   #earbtn .face { width: 28px; height: 28px; font-size: 12px; object-fit: cover; box-shadow: 0 0 0 2px var(--accent); }
+-  #castwho { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+-  #castwho::-webkit-scrollbar { display: none; }
++  .cast { grid-row: 2 / -1; }
++  .casting .deck { display: none; }
++  .casthead { padding: 0 12px 8px; }
++  .casttabs { margin: 0 12px 8px; }
++  .castbody { padding-left: 12px; padding-right: 12px; }
+   .lines { padding: 0 12px 12px; }
+   .live { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
+   .live .status { grid-column: 1 / -1; }
+@@ -179,7 +187,8 @@ li.deaf .bub { color: var(--dim); letter-spacing: 0.25em; }
+ /* a phone on its side: only the stage (and the list, while nobody's on it) */
+ @media (min-width: 560px) and (max-height: 480px) and (orientation: landscape) {
+   .stagepage:not(.nobody) .theatre { grid-template-columns: minmax(0, 1fr); }
+-  .stagepage:not(.nobody) .script { display: none; }
++  .stagepage:not(.nobody, .casting) .script { display: none; }
++  .stagepage.casting .theatre { grid-template-columns: minmax(0, 1fr) 330px; }
+   .sbar { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+   .deck { padding: 2px max(10px, env(safe-area-inset-right)) max(2px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+ }
+diff --git a/sw.js b/sw.js
+index c0feecc..57288b3 100644
+--- a/sw.js
++++ b/sw.js
+@@ -12,7 +12,7 @@ self.addEventListener("install", (e) => {
+   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+ });
+ self.addEventListener("activate", (e) => {
+-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
++  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== "havre-bodies").map((k) => caches.delete(k))))
+     .then(() => self.clients.claim()));
+ });
+ function keep(key, res) {
+diff --git a/tests/roster.test.mjs b/tests/roster.test.mjs
+new file mode 100644
+index 0000000..e6dd16b
+--- /dev/null
++++ b/tests/roster.test.mjs
+@@ -0,0 +1,45 @@
++// node --test tests/*.test.mjs: everyone who can be cast from the list (stage/roster.js), a file made light
++// (stage/lighten.js), and what the page has to allow and carry for it. No browser needed.
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { existsSync, readFileSync, readdirSync } from "node:fs";
++import { fileURLToPath } from "node:url";
++import * as R from "../stage/roster.js";
++import { close, open } from "../stage/lighten.js";
++import { pack, unpack } from "../stage/share.js";
++
++const at = (p) => fileURLToPath(new URL("../stage/" + p, import.meta.url)), all = R.read(JSON.parse(readFileSync(at("roster/roster.json"), "utf8"))), names = (xs) => xs.map((x) => x.name);
++
++test("the list: 1,274 of them, each with a key of their own, a name, a picture here and a file somewhere", () => {
++  assert.equal(all.length, 1274); assert.equal(new Set(all.map((x) => x.key)).size, 1274); assert.deepEqual(R.GROUPS.map((g) => all.filter((x) => x.group === g.id).length), [300, 12, 10, 60, 80, 812]);
++  const have = new Set(Object.keys(R.SETS).flatMap((s) => readdirSync(at("roster/" + s)).map((f) => `osa:${s}:${f.replace(/\.webp$/, "")}`)));
++  for (const x of all) { assert.ok(R.isKey(x.key), x.key); assert.ok(x.name.trim() && !/\s\s/.test(x.name), x.key); assert.ok(have.has(x.key), x.key + " has a picture"); assert.ok(R.placesOf(x).length && R.placesOf(x).every((u) => /^https:\/\/[a-z0-9.-]+\/\S+$/.test(u)), x.key); if (x.group !== "squaddies") assert.ok(x.like, x.key + " looks like something"); }
++  assert.equal(have.size, 1274); for (const k of R.TURNED) assert.ok(all.some((x) => x.key === k));
++});
++test("Skoot's copies are asked first, except for the big ones; a key from anywhere else is nobody", () => {
++  assert.equal(R.placesOf(all[0])[0], "https://cdn.skootr.quest/riders/osa/100avatars-r1/0.vrm"); assert.match(R.placesOf(all[0])[1], /^https:\/\/arweave\.net\//); assert.ok(R.placesOf(all.at(-1)).every((u) => u.includes("/ipfs/")));
++  for (const k of ["", null, "crowley", "own-abc", "osa:nobody:1", "osa:constructor:1", "osa:toxsam:1/../2", "osa:toxsam:x", "osa:toxsam:12345"]) assert.ok(!R.isKey(k), String(k));
++});
++test("the page may fetch from everywhere they're kept, and from nowhere more", () => {
++  const html = readFileSync(at("index.html"), "utf8"), may = /connect-src ([^;]+);/.exec(html)[1].split(" ").filter((x) => x.startsWith("https://")), hosts = new Set(all.flatMap((x) => R.placesOf(x)).map((u) => new URL(u).origin)); for (const h of hosts) assert.ok(may.includes(h), h);
++  assert.deepEqual(may.filter((m) => !hosts.has(m)), ["https://api.venice.ai", "https://llm.teahub.xyz", "https://*.arweave.net"]);
++});
++test("found by name first, then by what they look like; a number is a number", () => {
++  assert.equal(names(R.find(all, "crowley"))[0], "Crowley"); const cats = names(R.find(all, "cats")); assert.ok(cats.includes("Weird Cat") && cats.includes("Two-Tails") && cats.includes("Crowley")); assert.ok(cats.indexOf("Weird Cat") < cats.indexOf("Crowley"));
++  assert.deepEqual(names(R.find(all, "old woman")), ["Eugenia"]); assert.deepEqual(names(R.find(all, "math")), ["Math Book"]); assert.ok(R.find(all, "#37").every((x) => x.no === 37)); assert.equal(R.find(all, "").length, 1274); assert.deepEqual(R.find(all, "zzzz"), []);
++  assert.ok(R.find(all, "polygonal mind").length === 440 && R.find(all, "xmas fox").length === 5);
++});
++test("who might suit someone: what they're called, their tagline and what their persona says first; nothing, when nothing says", () => {
++  assert.deepEqual(names(R.suits(all, { name: "Dracula", persona: "You are a count." })), ["Dracula"]); const odo = names(R.suits(all, { name: "Odo", persona: "You are Odo, a retired pirate captain who runs the ferry." })); assert.ok(odo.includes("Captain Lobster") && odo.includes("Cool Pirate") && odo.length <= 6);
++  assert.deepEqual(R.suits(all, { name: "Wren", persona: "You keep the light. You hate cats." }), []); assert.deepEqual(R.suits(all, {}), []); assert.deepEqual(names(R.suits(all, { name: "Luna", tagline: "a witch" })), names(R.suits(all, { name: "Luna", tagline: "a witch" })));
++});
++test("a scene in a link says who from the list everyone is, and takes nothing else for a body", async () => {
++  const s = { title: "", premise: "", cast: [{ id: "a", name: "Ann" }, { id: "b", name: "Bo" }], lines: [{ id: "1", who: "a", text: "Hi." }] }, back = async (bodies) => (await unpack((await pack(s, bodies)).hash)).bodies;
++  assert.deepEqual(await back({ a: "osa:100avatars-r3:45", b: "crowley" }), { p0: "osa:100avatars-r3:45", p1: "crowley" }); assert.deepEqual(await back({ a: "osa:x:1/../../y", b: "https://evil.example/a.vrm" }), { p0: "", p1: "" });
++});
++test("a file taken apart and put together again is the same file, and its thumbnail is told apart", () => {
++  const enc = new TextEncoder(), parts = [enc.encode("mesh!"), Uint8Array.of(1, 2, 3), Uint8Array.of(9, 9)], g = { asset: { version: "2.0" }, images: [{ bufferView: 1, mimeType: "image/png" }, { bufferView: 2, mimeType: "image/png" }], textures: [{ source: 0 }, { source: 1 }], bufferViews: parts.map(() => ({ buffer: 0, target: 34962 })), extensions: { VRM: { meta: { title: "é", texture: 1 } } } };
++  const buf = close({ g, views: parts }), f = open(buf); assert.equal(buf.byteLength % 4, 0); assert.equal(f.thumb, 1); assert.deepEqual(f.views.map((v) => [...v]), parts.map((v) => [...v])); assert.equal(f.g.extensions.VRM.meta.title, "é"); assert.equal(f.g.bufferViews[0].target, 34962); assert.ok(f.g.bufferViews.every((v) => v.byteOffset % 4 === 0));
++  f.views[1] = new Uint8Array(11).fill(7); const again = open(close(f)); assert.deepEqual([...again.views[1]], Array(11).fill(7)); assert.deepEqual([...again.views[0]], [...parts[0]]); assert.equal(open(new ArrayBuffer(40)), null); assert.equal(open(new ArrayBuffer(3)), null);
++});
++test("the offline worker leaves the bodies this browser holds alone", () => { assert.match(readFileSync(new URL("../sw.js", import.meta.url), "utf8"), /k !== CACHE && k !== "havre-bodies"/); assert.ok(existsSync(at("picker.css"))); assert.match(readFileSync(at("roster.js"), "utf8"), /SHELF = "havre-bodies"/); });
