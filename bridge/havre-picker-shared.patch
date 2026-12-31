@@ -1,0 +1,186 @@
+diff --git a/stage/bodies.js b/stage/bodies.js
+index b114af4..6fb28b6 100644
+--- a/stage/bodies.js
++++ b/stage/bodies.js
+@@ -2,6 +2,7 @@
+ // (roster.js) has 1,268 more, and any other .vrm can be dropped on it, and stays in this browser. A body is only ever a file: what it does is worked out in
+ // actor.js, the same for all of them.
+ import * as T from "./lib/three.js";
++import { fit as fitted } from "./fit.js";
+ 
+ export const BODIES = [
+   { id: "moon-jelly", name: "Moon Jelly", by: "matcha", tune: { spread: 0.1 } },
+@@ -32,29 +33,5 @@ export async function load(id, base = new URL("./", import.meta.url).href) {
+   if (!files.has(id)) files.set(id, fetch(base + "bodies/" + id + ".vrm.gz").then((r) => { if (!r.ok) throw new Error("This body didn't load (" + r.status + ")."); return r.arrayBuffer(); }).catch((e) => { files.delete(id); throw e; }));
+   return dress(await files.get(id));
+ }
+-
+-// ---------- a body nobody has tried on before ----------
+-const cl = (v, a, b) => Math.min(b, Math.max(a, v)), part = (a, k) => (a.length ? a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * k))] : 0);
+-/**
+- * how it goes on the stage: { size, spread }. The room is made for people: someone very tall or very small is brought to a
+- * height it has room for, someone very wide to a width, and arms that would hang inside a wide body are held out of it
+- */
+-export function fit(vrm) {
+-  const { height: h, wide, hang } = measure(vrm); if (!(h > 0.05)) return {}; let size = h > 2.05 ? 2.05 / h : h < 1.15 ? 1.15 / h : 1; if (wide * size > 1.35) size = Math.max(1.35 / wide, 0.8 / h);
+-  return { size, spread: cl((hang - 0.16) * 0.9, 0, 0.5) };
+-}
+-/** its shape as it stands, in meters: { height, wide (its trunk, ears and wings left out), hang (how far out an arm has to go to clear the trunk, in radians) } */
+-export function measure(vrm) {
+-  const H = vrm.humanoid, v = new T.Vector3(), at = (b) => { const n = H.getRawBoneNode(b); return n ? n.getWorldPosition(new T.Vector3()) : null; }, arms = new Set(), trunk = [], xs = [], out = []; let top = 0, low = Infinity; vrm.scene.updateMatrixWorld(true);
+-  for (const b of ["leftUpperArm", "rightUpperArm"]) { const n = H.getRawBoneNode(b); if (n) n.traverse((o) => arms.add(o)); }
+-  vrm.scene.traverse((o) => {
+-    if (!o.isMesh || !o.visible) return; const P = o.geometry.attributes.position, I = o.geometry.attributes.skinIndex, W = o.geometry.attributes.skinWeight, step = Math.max(1, Math.floor(P.count / 4000));
+-    for (let i = 0; i < P.count; i += step) {
+-      if (o.isSkinnedMesh) { let b = 0, w = -1; for (let k = 0; k < 4; k++) { const x = W.getComponent(i, k); if (x > w) { w = x; b = I.getComponent(i, k); } } if (arms.has(o.skeleton.bones[b])) continue; }
+-      o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld); if (!Number.isFinite(v.y)) continue; top = Math.max(top, v.y); low = Math.min(low, v.y); trunk.push([Math.abs(v.x), v.y, v.z]);
+-    }
+-  });
+-  const sh = at("leftUpperArm") || v.set(0.15, top * 0.75, 0).clone(), el = at("leftLowerArm") || sh, hand = at("leftHand") || el, arm = sh.distanceTo(el) + el.distanceTo(hand) + 0.1 * top, hips = at("hips") || v.set(0, top / 2, 0).clone(), x0 = Math.abs(sh.x);
+-  for (const [x, y, z] of trunk) { if (Math.abs(z - sh.z) < 0.13 * top && y < sh.y - 0.25 * arm && y > sh.y - arm) out.push(Math.atan2(x - x0 + 0.03 * top, sh.y - y)); if (y > hips.y * 0.8 && y < sh.y && Math.abs(z) < 0.2 * top) xs.push(x); }
+-  return { height: top, low, wide: part(xs, 0.95) * 2, hang: part(out, 0.92), shoulder: [x0, sh.y], arm, hips: hips.y };
+-}
++/** how a body nobody has tried on before goes on the stage: { size, spread } (fit.js) */
++export const fit = (vrm) => fitted(vrm, T);
+diff --git a/stage/fit.js b/stage/fit.js
+new file mode 100644
+index 0000000..8094217
+--- /dev/null
++++ b/stage/fit.js
+@@ -0,0 +1,26 @@
++// stage/fit.js: how a body nobody has tried on before goes into a room made for people. T is three.js, handed in, so the
++// stage and Back office's building can each bring their own.
++const cl = (v, a, b) => Math.min(b, Math.max(a, v)), part = (a, k) => (a.length ? a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * k))] : 0);
++/**
++ * how it goes on the stage: { size, spread }. The room is made for people: someone very tall or very small is brought to a
++ * height it has room for, someone very wide to a width, and arms that would hang inside a wide body are held out of it
++ */
++export function fit(vrm, T) {
++  const { height: h, wide, hang } = measure(vrm, T); if (!(h > 0.05)) return {}; let size = h > 2.05 ? 2.05 / h : h < 1.15 ? 1.15 / h : 1; if (wide * size > 1.35) size = Math.max(1.35 / wide, 0.8 / h);
++  return { size, spread: cl((hang - 0.16) * 0.9, 0, 0.5) };
++}
++/** its shape as it stands, in meters: { height, wide (its trunk, ears and wings left out), hang (how far out an arm has to go to clear the trunk, in radians) } */
++export function measure(vrm, T) {
++  const H = vrm.humanoid, v = new T.Vector3(), at = (b) => { const n = H.getRawBoneNode(b); return n ? n.getWorldPosition(new T.Vector3()) : null; }, arms = new Set(), trunk = [], xs = [], out = []; let top = 0, low = Infinity; vrm.scene.updateMatrixWorld(true);
++  for (const b of ["leftUpperArm", "rightUpperArm"]) { const n = H.getRawBoneNode(b); if (n) n.traverse((o) => arms.add(o)); }
++  vrm.scene.traverse((o) => {
++    if (!o.isMesh || !o.visible) return; const P = o.geometry.attributes.position, I = o.geometry.attributes.skinIndex, W = o.geometry.attributes.skinWeight, step = Math.max(1, Math.floor(P.count / 4000));
++    for (let i = 0; i < P.count; i += step) {
++      if (o.isSkinnedMesh) { let b = 0, w = -1; for (let k = 0; k < 4; k++) { const x = W.getComponent(i, k); if (x > w) { w = x; b = I.getComponent(i, k); } } if (arms.has(o.skeleton.bones[b])) continue; }
++      o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld); if (!Number.isFinite(v.y)) continue; top = Math.max(top, v.y); low = Math.min(low, v.y); trunk.push([Math.abs(v.x), v.y, v.z]);
++    }
++  });
++  const sh = at("leftUpperArm") || v.set(0.15, top * 0.75, 0).clone(), el = at("leftLowerArm") || sh, hand = at("leftHand") || el, arm = sh.distanceTo(el) + el.distanceTo(hand) + 0.1 * top, hips = at("hips") || v.set(0, top / 2, 0).clone(), x0 = Math.abs(sh.x);
++  for (const [x, y, z] of trunk) { if (Math.abs(z - sh.z) < 0.13 * top && y < sh.y - 0.25 * arm && y > sh.y - arm) out.push(Math.atan2(x - x0 + 0.03 * top, sh.y - y)); if (y > hips.y * 0.8 && y < sh.y && Math.abs(z) < 0.2 * top) xs.push(x); }
++  return { height: top, low, wide: part(xs, 0.95) * 2, hang: part(out, 0.92), shoulder: [x0, sh.y], arm, hips: hips.y };
++}
+diff --git a/stage/index.html b/stage/index.html
+index c9f10a5..e5eea07 100644
+--- a/stage/index.html
++++ b/stage/index.html
+@@ -34,7 +34,7 @@
+ <link rel="modulepreload" href="show.js">
+ <link rel="modulepreload" href="lib/three.js">
+ <script type="module" src="app.js"></script>
+-<script src="../update.js" defer data-files="./ app.js stage.css picker.css picker.js roster.js roster/roster.json lighten.js show.js plot.js set.js actor.js moves.js bodies.js live.js share.js murmur.js voices.js sample.js ../style.css ../look.css ../scene.js ../casting.js ../me.js ../card.js ../venice.js ../theme.js"></script>
++<script src="../update.js" defer data-files="./ app.js stage.css picker.css picker.js roster.js roster/roster.json lighten.js fit.js show.js plot.js set.js actor.js moves.js bodies.js live.js share.js murmur.js voices.js sample.js ../style.css ../look.css ../scene.js ../casting.js ../me.js ../card.js ../venice.js ../theme.js"></script>
+ </head>
+ <body class="stagepage nobody">
+ <h1 class="vh">The stage: Havre scenes, acted out</h1>
+diff --git a/stage/picker.css b/stage/picker.css
+index 0a48503..c3e1b24 100644
+--- a/stage/picker.css
++++ b/stage/picker.css
+@@ -1,5 +1,5 @@
+ /* picking who somebody looks like (picker.js). It takes the page's own colors: --paper --ink --dim --line --well --accent --on-accent --bad, and --ui for its type */
+-.pk { display: grid; gap: 10px; align-content: start; min-width: 0; }
++.pk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-width: 0; }
+ .pkbar { display: flex; align-items: center; gap: 6px; }
+ .pkq { flex: 1 1 0; min-width: 0; min-height: 42px; margin: 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 21px; background: var(--paper); color: var(--ink); font: 16px/1.3 var(--ui); -webkit-appearance: none; appearance: none; }
+ .pkq::placeholder { color: var(--dim); }
+@@ -16,11 +16,11 @@
+ .pknote.bad { color: var(--bad, #b3261e); }
+ .pkstar { flex: none; width: 34px; height: 34px; margin: -6px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); font: 19px/1 var(--ui); cursor: pointer; }
+ .pkstar[hidden] { display: none; }
+-.pklist { display: grid; gap: 18px; min-width: 0; }
++.pklist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
+ .pkset { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 900px; }
+ .pkset h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin: 0 0 8px; font: 650 15px/1.3 var(--ui); }
+ .pkset h3 small { color: var(--dim); font: 12.5px/1.3 var(--ui); }
+-.pkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 0; padding: 2px; list-style: none; }
++.pkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; margin: 0; padding: 2px; list-style: none; }
+ .pkgrid li { position: relative; min-width: 0; }
+ .pkt { display: grid; gap: 4px; width: 100%; padding: 0 0 7px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: 12.5px/1.25 var(--ui); text-align: center; cursor: pointer; }
+ .pkpic { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 14px; background: var(--well); }
+@@ -28,6 +28,7 @@
+ .pkpic.full img { object-fit: cover; padding: 0; }
+ .pkt:hover .pkpic img { transform: scale(1.05); }
+ .pkno { color: var(--dim); font: 650 26px var(--ui); }
++.pkt:not(.add) .pkpic svg { width: 28px; height: 28px; color: var(--dim); }
+ .pkn { padding: 0 4px; overflow-wrap: anywhere; }
+ .pkt:focus-visible { outline: 0; }
+ .pkt:focus-visible .pkpic { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent); }
+diff --git a/stage/picker.js b/stage/picker.js
+index 084823f..bda961b 100644
+--- a/stage/picker.js
++++ b/stage/picker.js
+@@ -5,19 +5,20 @@ import * as R from "./roster.js";
+ 
+ const el = (tag, x = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(x)) if (v != null && v !== false) { if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k === "text") e.textContent = v; else e.setAttribute(k, v === true ? "" : v); } e.append(...kids.filter((k) => k != null && k !== false)); return e; };
+ const icon = (d) => new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="19" height="19" aria-hidden="true">${d}</svg>`, "image/svg+xml").documentElement, line = 'fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"';
+-const DICE = `<rect x="2.5" y="2.5" width="11" height="11" rx="2.6" ${line}/><g fill="currentColor"><circle cx="5.6" cy="5.6" r="1"/><circle cx="10.4" cy="5.6" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="5.6" cy="10.4" r="1"/><circle cx="10.4" cy="10.4" r="1"/></g>`, STAR = `<path d="M8 2.2l1.75 3.7 4 .5-2.95 2.8.76 4L8 11.25 4.44 13.2l.76-4L2.25 6.4l4-.5z" ${line}/>`, PLUS = `<path d="M8 3.2v9.6M3.2 8h9.6" ${line}/>`;
++const DICE = `<rect x="2.5" y="2.5" width="11" height="11" rx="2.6" ${line}/><g fill="currentColor"><circle cx="5.6" cy="5.6" r="1"/><circle cx="10.4" cy="5.6" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="5.6" cy="10.4" r="1"/><circle cx="10.4" cy="10.4" r="1"/></g>`, STAR = `<path d="M8 2.2l1.75 3.7 4 .5-2.95 2.8.76 4L8 11.25 4.44 13.2l.76-4L2.25 6.4l4-.5z" ${line}/>`, PLUS = `<path d="M8 3.2v9.6M3.2 8h9.6" ${line}/>`, UNSEEN = `<path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z" ${line}/><circle cx="8" cy="8" r="1.7" ${line}/><path d="M3 13L13 3" ${line}/>`;
+ const MANY = 150, count = (n) => n.toLocaleString("en-US");
+ /** the picture of someone on the list */
+ export const pictureOf = (key, base) => `${base}${key.slice(4).replace(":", "/")}.webp`;
+ 
+ /**
+- * root: where it goes. base: the folder roster.json and the pictures are in. here(): the app's own, [{ key, name, src, mine }];
++ * root: where it goes. base: the folder the pictures are in, and from: the one roster.json is in (the same, unless it says).
++ * here(): the app's own, [{ key, name, src, mine, none }] (none: that's nobody at all), and title: what they're called together;
+  * who(): whose turn it is, a card { name, tagline, persona }, or null; on(): what they wear now; about(key): a line about one
+  * that isn't on the list; pick(key, progress) → a promise, false when it didn't work; stars: { get() → [keys], set(keys) };
+  * lately() → [keys]; add(): a file of your own; drop(key): take one of yours out; keys: where its keys work (/ find, s star,
+  * r surprise me, and the arrows from one to the next)
+  */
+-export function createPicker(root, { base, here = () => [], who = () => null, on = () => "", about = () => "", pick, stars, lately = () => [], add = null, drop = null, keys = root }) {
++export function createPicker(root, { base, from = base, here = () => [], title = "On this stage", who = () => null, on = () => "", about = () => "", pick, stars, lately = () => [], add = null, drop = null, keys = root }) {
+   let all = [], by = new Map(), group = "", q = "", starred = false, busy = "", more = new Set(), bad = "", going = 0;
+   const box = el("input", { type: "search", class: "pkq", placeholder: "cat, pirate, robot…", "aria-label": "Find a body by its name or its looks", autocomplete: "off", spellcheck: "false", enterkeyhint: "search" });
+   const dice = el("button", { type: "button", class: "pkb", "aria-label": "Surprise me", title: "surprise me (r)", onclick: () => roll() }, icon(DICE)), fav = el("button", { type: "button", class: "pkb", "aria-pressed": "false", "aria-label": "Only the starred ones", title: "only the starred ones", onclick: () => { starred = !starred; draw(); } }, icon(STAR));
+@@ -29,7 +30,7 @@ export function createPicker(root, { base, here = () => [], who = () => null, on
+   function tile(x) {
+     const mine = !!x.mine, src = x.src != null ? x.src : pictureOf(x.key, base), had = stars.get().includes(x.key), worn = on() === x.key;
+     return el("li", { "data-key": x.key, class: `${had ? "star" : ""}${busy === x.key ? " busy" : ""}` }, el("button", { type: "button", class: "pkt", "aria-pressed": worn ? "true" : "false", title: x.like ? `${x.name}: ${x.like}` : x.name, onclick: () => choose(x.key) },
+-      el("span", { class: `pkpic${x.face || x.group === "squaddies" ? " full" : ""}` }, src ? el("img", { src, alt: "", loading: "lazy", decoding: "async" }) : el("span", { class: "pkno", text: [...x.name][0] || "?" })), el("span", { class: "pkn", text: x.name })), mine && drop ? el("button", { type: "button", class: "pkx", "aria-label": `Take ${x.name} out of this browser`, title: "take it out of this browser", text: "×", onclick: () => drop(x.key) }) : null);
++      el("span", { class: `pkpic${x.face || x.group === "squaddies" ? " full" : ""}` }, src ? el("img", { src, alt: "", loading: "lazy", decoding: "async" }) : x.none ? icon(UNSEEN) : el("span", { class: "pkno", text: [...x.name][0] || "?" })), el("span", { class: "pkn", text: x.name })), mine && drop ? el("button", { type: "button", class: "pkx", "aria-label": `Take ${x.name} out of this browser`, title: "take it out of this browser", text: "×", onclick: () => drop(x.key) }) : null);
+   }
+   const grid = (xs, ...rest) => el("ul", { class: "pkgrid" }, ...xs.map(tile), ...rest), part = (title, small, xs, x = {}, ...rest) => el("section", { class: "pkset", ...x }, el("h3", {}, title, small ? el("small", { text: small }) : null), grid(xs, ...rest));
+ 
+@@ -55,7 +56,7 @@ export function createPicker(root, { base, here = () => [], who = () => null, on
+     if (!group) {
+       const f = [...new Set([...stars.get(), ...lately()])].map((k) => by.get(k)).filter(Boolean).slice(0, 12), card = who(), fits = card ? R.suits(all, card) : [];
+       if (fits.length) parts.push(part(`Might suit ${card.name}`, "", fits)); if (f.length) parts.push(part("Starred and lately", "", f));
+-      parts.push(part("On this stage", "", own, {}, add ? el("li", {}, el("button", { type: "button", class: "pkt add", onclick: add }, el("span", { class: "pkpic" }, icon(PLUS)), el("span", { class: "pkn", text: "Your own .vrm" }))) : null));
++      parts.push(part(title, "", own, {}, add ? el("li", {}, el("button", { type: "button", class: "pkt add", onclick: add }, el("span", { class: "pkpic" }, icon(PLUS)), el("span", { class: "pkn", text: "Your own .vrm" }))) : null));
+     }
+     const mine = new Set(own.map((x) => x.is).filter(Boolean));       // (some of them live here already, lighter)
+     for (const [set, S] of Object.entries(R.SETS)) { const g = R.GROUPS.find((y) => y.id === S.group); if (group && g.id !== group) continue; const ys = xs.filter((x) => x.set === set && !mine.has(x.key)); if (!ys.length) continue; const cut = g.big && !more.has(set) ? ys.slice(0, 24) : ys; parts.push(part(S.name || g.name, `by ${g.by}${g.big ? `, ${g.big}` : ""}`, cut), rest(set, ys.length - cut.length)); }
+@@ -75,7 +76,7 @@ export function createPicker(root, { base, here = () => [], who = () => null, on
+   let wait = 0; box.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => { q = box.value; more.delete("found"); draw(); top(); }, 90); });
+   keys.addEventListener("keydown", (e) => {
+     if (e.ctrlKey || e.metaKey || e.altKey || root.closest("[hidden]") || (e.target !== box && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))) return; const typing = e.target === box, b = e.target.closest(".pkt"), go = (x) => { if (x) { x.focus(); x.scrollIntoView({ block: "nearest" }); } };
+-    if (e.key === "Escape" && (q || typing)) { e.preventDefault(); e.stopPropagation(); if (q) { box.value = q = ""; draw(); } else box.blur(); return; } if (typing) { if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); go(list.querySelector(".pkt")); } return; }
++    if (e.key === "Escape" && (q || (typing && !root.closest("dialog")))) { e.preventDefault(); e.stopPropagation(); if (q) { box.value = q = ""; draw(); } else box.blur(); return; } if (typing) { if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); go(list.querySelector(".pkt")); } return; }
+     if (e.key === "/") { e.preventDefault(); box.focus(); box.select(); } else if (e.key === "s") flip(b ? b.parentElement.dataset.key : on()); else if (e.key === "r") roll(); else if (b && e.key.startsWith("Arrow")) {
+       const ts = [...list.querySelectorAll(".pkt")], i = ts.indexOf(b), r = b.getBoundingClientRect(); e.preventDefault(); e.stopPropagation(); if (e.key === "ArrowRight") return go(ts[i + 1]); if (e.key === "ArrowLeft") return go(ts[i - 1]); const down = e.key === "ArrowDown";
+       // up and down: whoever is nearest in the next row, whichever set that's in
+@@ -86,7 +87,7 @@ export function createPicker(root, { base, here = () => [], who = () => null, on
+     /** drawn again, for whoever's turn it is now */
+     draw, mark, focus: () => box.focus(),
+     /** the list, fetched the first time it's wanted */
+-    async load() { try { all = await R.load(base); by = new Map(all.map((x) => [x.key, x])); bad = ""; } catch (e) { bad = `Everyone else didn't load: ${e.message}`; } draw(); return all; },
++    async load() { try { all = await R.load(from); by = new Map(all.map((x) => [x.key, x])); bad = ""; } catch (e) { bad = `Everyone else didn't load: ${e.message}`; } draw(); return all; },
+   };
+   return api;
+ }
