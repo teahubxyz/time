@@ -1,0 +1,57 @@
+diff --git a/ui.js b/ui.js
+index 6698d85..5950e89 100644
+--- a/ui.js
++++ b/ui.js
+@@ -409,7 +409,8 @@ export function clipEl(id, { shot = "", loaded = null, before = null, src = "" }
+ // what floats from a scene is played by Havre's page around it.
+ /** what the page tells us: area(), where a small one may be; find(id), go to where that clip is, in its chat or scene */
+ export const floats = { area: () => ({ left: 0, right: innerWidth, top: 60, bottom: innerHeight - 80 }), find: null };
+-let nook = "tr", small = null, shelf = null;                   // small: { box, corner, over }, the small one
++let nook = "tr", small = null, shelf = null;                   // small: { box, over }, the small one
++let lifting = null, parting = 0;                               // the clip that's on its way out; when the player was told to come back, till it has
+ const around = () => { try { return window.parent !== window && window.parent.document.getElementById("sceneframe") ? window.parent : null; } catch { return null; } };
+ const isOut = (v) => v.webkitPresentationMode === "picture-in-picture" || document.pictureInPictureElement === v;
+ const mayGo = (v) => (v.webkitSupportsPresentationMode ? v.webkitSupportsPresentationMode("picture-in-picture") : !!document.pictureInPictureEnabled && !!v.requestPictureInPicture);
+@@ -431,10 +432,11 @@ export async function floatClip(el) {
+ globalThis.addEventListener?.("havre:float", ({ detail: { id, src, shot, at } }) => { const el = clipEl(id, { shot, src }); play(el, true); lift(el, at); });
+ async function lift(el, at = 0) {
+   const v = player, still = () => v === player && on === el && afloat === "out";
+-  afloat = "out"; tell();
+-  for (let n = 0; v.readyState < 1 && n < 90; n++) { await pause(100); if (!still()) return; }
+-  if (at) v.currentTime = at;
++  afloat = "out"; lifting = el; tell();
+   try {
++    // (it's the same player that floated a moment ago, with another clip: it has to be back before it can go again)
++    for (let n = 0; (v.readyState < 1 || Date.now() - parting < 1500) && n < 90; n++) { await pause(100); if (!still()) return; }
++    if (at) v.currentTime = at;
+     if (!mayGo(v)) throw new Error("not from here");
+     if (!v.webkitSetPresentationMode) await v.requestPictureInPicture();
+     else {
+@@ -442,7 +444,7 @@ async function lift(el, at = 0) {
+       for (let n = 0; !isOut(v); n++) { if (n > 15) throw new Error("it stayed"); await pause(100); }
+     }
+     if (!still() && isOut(v)) leave(v);
+-  } catch { if (still()) shrink(); }
++  } catch { if (still()) shrink(); } finally { if (lifting === el) lifting = null; }
+ }
+ /** small, in a corner of the page */
+ function shrink() {
+@@ -475,7 +477,7 @@ function shelve(root = null) {
+ const same = () => (on.dataset.clip ? $$(".clip[data-clip]").filter((el) => el.dataset.clip === on.dataset.clip) : []);
+ /** el is the clip's place from now on */
+ function take(el) { const was = on; on = el; was.classList.remove("on"); el.classList.add("on"); tell(was); tell(); }
+-const leave = (v) => { if (v.webkitPresentationMode === "picture-in-picture") v.webkitSetPresentationMode("inline"); else if (document.pictureInPictureElement === v) document.exitPictureInPicture().catch(() => {}); };
++const leave = (v) => { parting = Date.now(); if (v.webkitPresentationMode === "picture-in-picture") v.webkitSetPresentationMode("inline"); else if (document.pictureInPictureElement === v) document.exitPictureInPicture().catch(() => {}); };
+ /** it floats no more */
+ function land() {
+   afloat = "";
+@@ -501,7 +503,8 @@ async function home(go = true) {
+ /** it went out, or came back, by the browser's own buttons */
+ function wentOrCame() {
+   if (isOut(player)) { if (!afloat) { afloat = "out"; tell(); } return; }
+-  if (afloat !== "out") return;
++  parting = 0;
++  if (afloat !== "out" || lifting) return;
+   const v = player, el = on;
+   afloat = "coming";                                           // (closed, it stops a moment later; brought back, it plays on)
+   setTimeout(() => { if (v === player && on === el && afloat === "coming") home(!v.paused); }, 250);
