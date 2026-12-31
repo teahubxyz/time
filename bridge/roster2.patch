@@ -1,0 +1,58 @@
+diff --git a/stage/picker.css b/stage/picker.css
+index 7bde849..0a48503 100644
+--- a/stage/picker.css
++++ b/stage/picker.css
+@@ -25,7 +25,7 @@
+ .pkt { display: grid; gap: 4px; width: 100%; padding: 0 0 7px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: 12.5px/1.25 var(--ui); text-align: center; cursor: pointer; }
+ .pkpic { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 14px; background: var(--well); }
+ .pkpic img { width: 100%; height: 100%; object-fit: contain; padding: 5px; transition: transform 0.18s; }
+-.pkpic.face img { object-fit: cover; padding: 0; }
++.pkpic.full img { object-fit: cover; padding: 0; }
+ .pkt:hover .pkpic img { transform: scale(1.05); }
+ .pkno { color: var(--dim); font: 650 26px var(--ui); }
+ .pkn { padding: 0 4px; overflow-wrap: anywhere; }
+diff --git a/stage/picker.js b/stage/picker.js
+index 3312a2d..084823f 100644
+--- a/stage/picker.js
++++ b/stage/picker.js
+@@ -29,7 +29,7 @@ export function createPicker(root, { base, here = () => [], who = () => null, on
+   function tile(x) {
+     const mine = !!x.mine, src = x.src != null ? x.src : pictureOf(x.key, base), had = stars.get().includes(x.key), worn = on() === x.key;
+     return el("li", { "data-key": x.key, class: `${had ? "star" : ""}${busy === x.key ? " busy" : ""}` }, el("button", { type: "button", class: "pkt", "aria-pressed": worn ? "true" : "false", title: x.like ? `${x.name}: ${x.like}` : x.name, onclick: () => choose(x.key) },
+-      el("span", { class: `pkpic${x.face || x.group === "squaddies" ? " face" : ""}` }, src ? el("img", { src, alt: "", loading: "lazy", decoding: "async" }) : el("span", { class: "pkno", text: [...x.name][0] || "?" })), el("span", { class: "pkn", text: x.name })), mine && drop ? el("button", { type: "button", class: "pkx", "aria-label": `Take ${x.name} out of this browser`, title: "take it out of this browser", text: "×", onclick: () => drop(x.key) }) : null);
++      el("span", { class: `pkpic${x.face || x.group === "squaddies" ? " full" : ""}` }, src ? el("img", { src, alt: "", loading: "lazy", decoding: "async" }) : el("span", { class: "pkno", text: [...x.name][0] || "?" })), el("span", { class: "pkn", text: x.name })), mine && drop ? el("button", { type: "button", class: "pkx", "aria-label": `Take ${x.name} out of this browser`, title: "take it out of this browser", text: "×", onclick: () => drop(x.key) }) : null);
+   }
+   const grid = (xs, ...rest) => el("ul", { class: "pkgrid" }, ...xs.map(tile), ...rest), part = (title, small, xs, x = {}, ...rest) => el("section", { class: "pkset", ...x }, el("h3", {}, title, small ? el("small", { text: small }) : null), grid(xs, ...rest));
+ 
+diff --git a/stage/roster.js b/stage/roster.js
+index e385186..eff0bbf 100644
+--- a/stage/roster.js
++++ b/stage/roster.js
+@@ -67,21 +67,22 @@ const shelf = () => (globalThis.caches ? caches.open(SHELF) : Promise.reject(new
+ async function kept(key) { try { const c = await shelf(), r = await c.match(at(key)); if (!r) return null; const b = await r.arrayBuffer(); keep(key, b); return b; } catch { return null; } }
+ /** the newest last; the oldest make room */
+ async function keep(key, buf) { try { const c = await shelf(); await c.delete(at(key)); await c.put(at(key), new Response(buf, { headers: { "content-type": "model/gltf-binary" } })); const all = await c.keys(); for (const old of all.slice(0, Math.max(0, all.length - KEEP))) await c.delete(old); } catch { /* fetched again next time, then */ } }
+-/** gives up when the answer takes 12 seconds, or the rest of it stands still for 20 */
+-async function bring(url, progress, signal) {
+-  const off = new AbortController(), stop = () => off.abort(); if (signal) { if (signal.aborted) stop(); signal.addEventListener("abort", stop, { once: true }); } let t = setTimeout(stop, 12000); const again = () => { clearTimeout(t); t = setTimeout(stop, 20000); };
++/** gives up when the answer takes `secs`, or the rest of it stands still for 20 */
++async function bring(url, progress, secs) {
++  const off = new AbortController(), stop = () => off.abort(); let t = setTimeout(stop, secs * 1000); const again = () => { clearTimeout(t); t = setTimeout(stop, 20000); };
+   try {
+     const r = await fetch(url, { signal: off.signal, mode: "cors", credentials: "omit", referrerPolicy: "no-referrer" }); if (!r.ok) throw new Error(String(r.status)); again(); const total = +r.headers.get("content-length") || 0, rd = r.body.getReader(), parts = []; let n = 0;
+     for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; again(); if (n > 60e6) throw new Error("it's too big."); progress(total ? Math.min(1, n / total) : 0); }
+     const b = new Uint8Array(n); let o = 0; for (const p of parts) { b.set(p, o); o += p.length; } if (b[0] !== 0x67 || b[1] !== 0x6c || b[2] !== 0x54 || b[3] !== 0x46) throw new Error("what came isn't a character."); return b.buffer;
+-  } finally { clearTimeout(t); if (signal) signal.removeEventListener("abort", stop); }
++  } finally { clearTimeout(t); }
+ }
+ /** someone's file, by key. progress(0 to 1); light(bytes) → what to keep of it (lighten.js). Asked for twice at once, it's still fetched once */
+ export function get(key, { progress = () => {}, light = (b) => b, base } = {}) {
+   const g = going.get(key); if (g) { g.tell.push(progress); return g.done; } const tell = [progress], say = (p) => { for (const f of tell) f(p); };
+   const done = (async () => {
+     const had = await kept(key); if (had) return had; const x = (await load(base)).find((y) => y.key === key); if (!x) throw new Error("nobody goes by that any more."); let why = null;
+-    for (const u of placesOf(x)) { try { const b = await light(await bring(u, say)); keep(key, b); return b; } catch (e) { why = e; } } throw new Error(`${x.name} didn't come: ${why && why.name === "AbortError" ? "it took too long." : navigator.onLine === false ? "you're offline." : "try again in a moment."}`);
++    // (their own homes can be slow to wake, and drop a call: a longer wait there, and a second go)
++    const at = placesOf(x); for (const [i, u] of [...at, ...at.filter((u) => !u.startsWith(COPIES))].entries()) { if (i && navigator.onLine === false) break; try { const b = await light(await bring(u, say, u.startsWith(COPIES) ? 12 : 30)); keep(key, b); return b; } catch (e) { why = e; } } throw new Error(`${x.name} didn't come: ${why && why.name === "AbortError" ? "it took too long." : navigator.onLine === false ? "you're offline." : "try again in a moment."}`);
+   })().finally(() => going.delete(key));
+   going.set(key, { done, tell }); return done;
+ }
