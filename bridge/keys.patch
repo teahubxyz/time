@@ -1,0 +1,413 @@
+diff --git a/OWNER.md b/OWNER.md
+index 0af1218..6589cff 100644
+--- a/OWNER.md
++++ b/OWNER.md
+@@ -106,6 +106,13 @@ and not affiliated with it.
+    filling the page (an iPhone or iPad, where nothing draws once you've left the browser: iOS keeps the GPU for the app in
+    front, so out there even an app of our own could only play a video of it). While it floats out of the page it goes on with the tab
+    behind others, and acts out what's said in the same scene's chat in another tab. Closed out there, it stops.
++   On a phone the page keeps to what the keyboard leaves of the screen, so the stage stays in sight while you write (Chrome
++   on Android sees to that itself; an iPhone slides the page up, and app.js follows `visualViewport`).
++14. **A phone's return key is a new line.** The human owner noticed a keyboard unlike the one elsewhere, on 2026-12-31. In a box
++   you write to someone in, the button sends there, and keeps the keyboard up; on a computer Enter still sends (`enterSends` in
++   ui.js). And Safari offers you your own name for any box with "name" in its name, label or placeholder, whatever its
++   `autocomplete` says, unless its name or id also has "search" in it: that's why those boxes are called `called-search` and so
++   on (tests/typing.test.mjs goes by Safari's rules).
+ 
+ ## The next moves
+ 
+diff --git a/app.js b/app.js
+index 9d98775..1d32296 100644
+--- a/app.js
++++ b/app.js
+@@ -9,7 +9,7 @@ import * as W from "./workflows.js";
+ import * as B from "./backup.js";
+ import { zip, unzip, isZip } from "./zip.js";
+ import { Venice, VeniceError, isGatewayKey, passing, refundWords, orStop } from "./venice.js";
+-import { $, $$, h, slashed, linkish, toast, copied, mdInto, tools, gone, clipEl, clipTile, framePicker, momentOf, audioEl, saveLink, EXT, choices, release, hush, keepPlaying, doneDrawing, mediaEl as storedEl } from "./ui.js";
++import { $, $$, h, byTouch, enterSends, keepKeys, slashed, linkish, toast, copied, mdInto, tools, gone, clipEl, clipTile, framePicker, momentOf, audioEl, saveLink, EXT, choices, release, hush, keepPlaying, doneDrawing, mediaEl as storedEl } from "./ui.js";
+ import * as P from "./picker.js";
+ import * as ME from "./me.js";
+ import * as X from "./react.js";
+@@ -2066,7 +2066,7 @@ function editMsg(t, m, el) {
+   const said = el && el.querySelector(".said");
+   if (!said || el.classList.contains("editing")) return;
+   const later = t.msgs.slice(i + 1).some((x) => x && !x.hidden);
+-  // edited in place: the bubble becomes a box that grows with the words. Enter saves (shift+Enter for a new line),
++  // edited in place: the bubble becomes a box that grows with the words. Enter saves (shift+Enter for a new line; on a phone it is one),
+   // Escape puts it back as it was.
+   const box = h("textarea", { class: "editbox", "aria-label": "Edit your message", rows: "1" });
+   box.value = m.content;
+@@ -2087,7 +2087,7 @@ function editMsg(t, m, el) {
+   box.addEventListener("input", fit);
+   box.addEventListener("keydown", (e) => {
+     if (e.key === "Escape") { e.preventDefault(); done(); }
+-    else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); save(); }
++    else if (enterSends(e)) { e.preventDefault(); save(); }
+   });
+   el.classList.add("editing");
+   for (const x of $$(".msgtools", el)) x.remove();
+@@ -2289,14 +2289,16 @@ function canContinue() {
+   const t = thread();
+   return !!t && !!S.key && !$("#say").value.trim() && t.msgs.some((m) => m.role === "assistant");
+ }
++/** more of yours is written while they're still replying. A computer has Enter to send that after, and the button stops them; on a phone the button is all there is, so then it sends */
++const yoursNext = () => byTouch() && !!$("#say").value.trim();
+ function syncSend() {
+-  const c = card(), t = thread(), waiting = !!t && S.busy.has(t.id);
++  const c = card(), t = thread(), waiting = !!t && S.busy.has(t.id), stop = waiting && !yoursNext();
+   $("#sendbtn").disabled = !waiting && (!c || (needsKey(c) && !S.key));
+   const go = !waiting && canContinue();                       // nothing typed: the same button keeps them going
+-  $("#sendlabel").textContent = waiting ? "Stop" : go ? "Continue" : "Send";   // a reply on its way: the button stops it
+-  $("#sendbtn").classList.toggle("going", go || waiting);
+-  $("#sendbtn").classList.toggle("stopping", waiting);                // on a phone "Continue" keeps its word; "Send" is just the arrow
+-  $("#sendbtn").title = waiting ? "stop this reply" : go ? "they carry on, without you saying anything" : "";
++  $("#sendlabel").textContent = stop ? "Stop" : go ? "Continue" : "Send";   // a reply on its way: the button stops it
++  $("#sendbtn").classList.toggle("going", go || stop);
++  $("#sendbtn").classList.toggle("stopping", stop);                // on a phone "Continue" keeps its word; "Send" is just the arrow
++  $("#sendbtn").title = stop ? "stop this reply" : go ? "they carry on, without you saying anything" : "";
+   $("#composer").setAttribute("aria-busy", waiting ? "true" : "false");
+ }
+ /** what's being made in a chat and can be stopped on its own line (a photo): how, by chat */
+@@ -5847,8 +5849,8 @@ function bind() {
+     e.preventDefault();
+     const t = say.value, twice = performance.now() - sentAt < 700;      // the second tap of a double tap
+     if (thread() && S.busy.has(thread().id)) {
+-      if (e.submitter) { if (!twice) stopReply(); }             // the button says Stop
+-      else if (t.trim()) sendAfter();                         // Enter while they're still replying: it goes when they're done
++      if (e.submitter && !yoursNext()) { if (!twice) stopReply(); }  // the button says Stop
++      else if (t.trim()) sendAfter();                         // Enter (on a phone, the button) while they're still replying: it goes when they're done
+       return;
+     }
+     if (!t.trim()) { if (!twice && canContinue()) { sentAt = performance.now(); send(CONTINUE, { hidden: true }); } return; }
+@@ -5863,7 +5865,7 @@ function bind() {
+   say.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.reply) { e.preventDefault(); endReply(); } });
+   $("#replyx").addEventListener("click", () => { endReply(); $("#say").focus({ preventScroll: true }); });
+   swipeToReply();
+-  say.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (say.value.trim()) $("#composer").requestSubmit(); } });   // (an empty Enter doesn't continue: that's the button's)
++  keepKeys($("#sendbtn")); say.addEventListener("keydown", (e) => { if (enterSends(e)) { e.preventDefault(); if (say.value.trim()) $("#composer").requestSubmit(); } });   // (an empty Enter doesn't continue: that's the button's)
+   say.addEventListener("input", () => { growSay(); syncSend(); });
+   // a picture pasted into the text box goes as a photo, with whatever you'd typed as its caption
+   say.addEventListener("paste", (e) => {
+diff --git a/index.html b/index.html
+index 3d6c6ba..3fcdef1 100644
+--- a/index.html
++++ b/index.html
+@@ -142,7 +142,7 @@
+         <div class="sayfield">
+           <button type="button" class="mebtn" id="mebtn" aria-haspopup="dialog" aria-label="Who you are here" hidden></button>
+           <label for="say" class="sr">Message</label>
+-          <textarea id="say" rows="1" placeholder="Message" title="/help lists what the harbor can do from here" autocomplete="off" enterkeyhint="send"></textarea>
++          <textarea id="say" name="say-search" rows="1" placeholder="Message" title="/help lists what the harbor can do from here" autocomplete="off" enterkeyhint="enter"></textarea>
+           <button type="button" class="micbtn" id="micbtn" aria-label="Record a voice note" title="record a voice note" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+         </div>
+         <button type="submit" class="btn solid sendbtn" id="sendbtn"><span id="sendlabel">Send</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h12M13 6l6 6-6 6"/></svg></button>
+@@ -172,9 +172,9 @@
+   <p id="card-empty" class="mono pad">no character yet. the card shows up here once someone is in your harbor.</p>
+   <form id="card-new" class="pad newcard" autocomplete="off" hidden>
+     <p class="mono">write someone new. a few lines is enough: the rest can be filled in on their card after.</p>
+-    <label>NAME <input id="nc-name" maxlength="80" placeholder="what they're called"></label>
++    <label>NAME <input id="nc-name" name="nc-called-search" maxlength="80" placeholder="what they're called"></label>
+     <label>WHO THEY ARE <textarea id="nc-persona" rows="4" placeholder="who they are, what they care about, how they talk"></textarea></label>
+-    <label>FIRST LINE <input id="nc-greeting" maxlength="400" placeholder="what they say first"></label>
++    <label>FIRST LINE <input id="nc-greeting" name="nc-greeting-search" maxlength="400" placeholder="what they say first"></label>
+     <p class="actions"><button type="button" class="btn" id="nc-import">Import a card instead</button> <button type="button" class="btn" id="nc-ai" title="an idea under who they are is enough: a model writes the rest, on your venice key">Write it with ai</button> <button type="submit" class="btn solid" id="nc-go">Create</button></p>
+   </form>
+   <div id="card-body">
+@@ -193,10 +193,10 @@
+           <p class="mono"><button type="button" class="linkish" id="portrait-pick">change portrait</button> / <button type="button" class="linkish" id="portrait-make">make one with ai</button> / <button type="button" class="linkish" id="portrait-three">three to pick from</button> / <button type="button" class="linkish" id="portrait-clear">remove</button> <span id="portrait-status" class="status" role="status"></span></p>
+           <input type="file" id="portrait-file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+         </div>
+-        <label>NAME <input name="name" maxlength="120" required></label>
+-        <label>TAGLINE <input name="tagline" maxlength="200" placeholder="one line under the name"></label>
++        <label>NAME <input name="name" id="called-search" maxlength="120" required></label>
++        <label>TAGLINE <input name="tagline" id="tagline-search" maxlength="200" placeholder="one line under the name"></label>
+         <p id="linked-note" class="note" hidden></p>
+-        <label>GREETING <textarea name="greeting" rows="3" maxlength="4000" placeholder="the first thing they say. a blank line starts a new text."></textarea></label>
++        <label>GREETING <textarea name="greeting" id="greeting-search" rows="3" maxlength="4000" placeholder="the first thing they say. a blank line starts a new text."></textarea></label>
+         <label>PERSONA <textarea name="persona" rows="9" maxlength="20000" placeholder="You are … who they are, how they talk, what they want, what they won't do."></textarea></label>
+         <p id="name-note" class="note" role="status" hidden></p>
+       </div>
+@@ -271,7 +271,7 @@
+       <details class="group" id="rx-paste-group">
+         <summary>USE A DIFFERENT SOURCE <span class="hint">paste a description you can read</span></summary>
+         <label class="sr" for="rx-paste">Source text</label>
+-        <textarea id="rx-paste" rows="5" placeholder="Paste a character description. Name it on the first line."></textarea>
++        <textarea id="rx-paste" name="paste-search" rows="5" placeholder="Paste a character description. Name it on the first line."></textarea>
+       </details>
+       <p id="rx-rights" class="note" hidden></p>
+       <div id="rx-port-box">
+@@ -410,7 +410,7 @@
+         <b><span class="wide-only">DROP A FILE HERE, OR PRESS TO CHOOSE ONE</span><span class="ph-only">CHOOSE A FILE</span></b><span>a character (a Havre card, or a character card V1, V2 or V3, as JSON or PNG), or a backup made here</span>
+         </div>
+       <input type="file" id="file" accept=".json,.png,.zip,application/json,image/png,application/zip" hidden>
+-      <label>OR PASTE A DESCRIPTION <textarea id="paste" rows="5" placeholder="Name on the first line, then who they are."></textarea></label>
++      <label>OR PASTE A DESCRIPTION <textarea id="paste" name="card-search" rows="5" placeholder="Name on the first line, then who they are."></textarea></label>
+       <p id="impstatus" class="status" role="status"></p>
+       <p class="actions"><button type="button" class="btn" id="impcancel">Close</button> <button type="button" class="btn solid" id="imp-paste">Import text</button></p>
+     </div>
+diff --git a/me.js b/me.js
+index ef4544f..329c3fc 100644
+--- a/me.js
++++ b/me.js
+@@ -136,7 +136,7 @@ function list(focus = "") {
+ /** one of them: a new one (no id, perhaps with a start from a card), or one to change */
+ function edit(x) {
+   const d = sheet(), fresh = !x.id; let portrait = x.portrait || "";
+-  const name = h("input", { id: "me-name", type: "text", maxlength: "60", autocomplete: "off", required: true, placeholder: "Juno Reyes" }), about = h("textarea", { id: "me-about", rows: "4", maxlength: "1200", placeholder: "Buys for a small chain of hotels. Dry, in a hurry, knows the numbers. Here to get the price down." });
++  const name = h("input", { id: "me-name", name: "called-search", type: "text", maxlength: "60", autocomplete: "off", required: true, placeholder: "Juno Reyes" }), about = h("textarea", { id: "me-about", rows: "4", maxlength: "1200", placeholder: "Buys for a small chain of hotels. Dry, in a hurry, knows the numbers. Here to get the price down." });
+   name.value = x.name || ""; about.value = x.about || "";
+   const pic = h("button", { type: "button", class: "mepic", onclick: () => file.click() }), file = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async () => {
+     const f = file.files[0]; file.value = ""; if (!f) return;
+diff --git a/scene/app.js b/scene/app.js
+index c385948..2849e91 100644
+--- a/scene/app.js
++++ b/scene/app.js
+@@ -12,7 +12,7 @@ import * as M from "../media.js";
+ import { Venice, VeniceError, passing, refundWords, orStop } from "../venice.js";
+ import * as SELF from "../self.js";                            // what Havre is, their own sheet, and asking to change it
+ import "../menu.js";                                         // a line's menu: long press, right-click, the ⋯ on hover
+-import { $, h, slashed, linkish, toast, copied, mdInto, tools, mediaEl, clipEl, framePicker, momentOf, release, keepPlaying, doneDrawing, audioEl, saveLink, gone, choices } from "../ui.js";
++import { $, h, enterSends, keepKeys, slashed, linkish, toast, copied, mdInto, tools, mediaEl, clipEl, framePicker, momentOf, release, keepPlaying, doneDrawing, audioEl, saveLink, gone, choices } from "../ui.js";
+ 
+ const store = (kind) => ({
+   get(k, d) { try { const v = window[kind].getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+@@ -376,7 +376,7 @@ function editLine(el, l) {
+   box.addEventListener("input", fit);
+   box.addEventListener("keydown", (e) => {
+     if (e.key === "Escape") { e.preventDefault(); done(); }
+-    else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); keepIt(false); }
++    else if (enterSends(e)) { e.preventDefault(); keepIt(false); }
+   });
+   el.classList.add("editing");
+   for (const t of el.querySelectorAll(".msgtools")) t.remove();
+@@ -813,7 +813,7 @@ async function pictureOf(l) {
+   const b = await M.get(l.media.id).catch(() => null);         // can't be read just now: they go by the words
+   return b ? { id: l.id, url: await M.dataOf(b) } : null;
+ }
+-$("#say").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#say-form").requestSubmit(); } });
++keepKeys($("#say-form [type=submit]")); $("#say").addEventListener("keydown", (e) => { if (enterSends(e)) { e.preventDefault(); $("#say-form").requestSubmit(); } });
+ // ---------- photos, clips and voice notes in the lines (kept in media.js, the store Havre's chats use) ----------
+ const clock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+ const slugOf = (m) => C.slugify((m && m.name) || "scene");
+diff --git a/scene/index.html b/scene/index.html
+index cdfba94..1cf2adb 100644
+--- a/scene/index.html
++++ b/scene/index.html
+@@ -48,7 +48,7 @@
+     <form id="vsearch" class="row"><input id="vq" type="search" placeholder="search Venice's characters" aria-label="Search Venice's characters"><button class="btn" type="submit">Search</button></form>
+     <ul id="vres" class="picklist"></ul>
+     <label for="premise"><h3>The scene <span class="hint">(optional)</span></h3></label>
+-    <textarea id="premise" rows="2" placeholder="where they are, what's going on: a storm at the harbor, and the last ferry is late"></textarea>
++    <textarea id="premise" name="premise-search" rows="2" placeholder="where they are, what's going on: a storm at the harbor, and the last ferry is late"></textarea>
+     <h3>You</h3>
+     <div id="me-setup" class="chips"></div>
+     <div class="startbar"><span id="cast-chips" class="chips"><span class="hint">nobody yet: start empty to set the scene, or pick anyone</span></span><button class="btn solid" id="start" type="button" disabled>Start</button></div>
+@@ -77,7 +77,7 @@
+         <button type="button" class="iconbtn wide" id="attach" aria-label="send a picture or a file" title="a picture or a file"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M10.5 4.5l-5 5a1.5 1.5 0 0 0 2 2l5.5-5.5a3 3 0 0 0-4-4L3.5 7.5a4.5 4.5 0 0 0 6.5 6.5l4-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+         <button type="button" class="iconbtn wide" id="mic" aria-pressed="false" aria-label="record a voice note" title="a voice note"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M8 2.5a2 2 0 0 1 2 2v3.5a2 2 0 0 1-4 0V4.5a2 2 0 0 1 2-2zM4.5 7.5a3.5 3.5 0 0 0 7 0M8 11v2.5M6 13.5h4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+         <button type="button" class="iconbtn wide" id="askbtn" aria-haspopup="dialog" aria-label="ask one of them for a photo or a clip" title="a photo or a clip from one of them"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M2.5 5.5h2l1-1.5h5l1 1.5h2v7h-11zM8 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+-        <input type="file" id="file" hidden accept="image/*,text/*,.md,.json,.csv,.js,.mjs,.ts,.py,.html,.css,.yaml,.yml,.toml"><textarea id="say" rows="1" placeholder="step in: say something" aria-label="Say something in the scene"></textarea><button class="btn" type="submit">Send</button></div></form>
++        <input type="file" id="file" hidden accept="image/*,text/*,.md,.json,.csv,.js,.mjs,.ts,.py,.html,.css,.yaml,.yml,.toml"><textarea id="say" name="say-search" rows="1" placeholder="step in: say something" aria-label="Say something in the scene" autocomplete="off" enterkeyhint="enter"></textarea><button class="btn" type="submit">Send</button></div></form>
+     </div>
+   </section>
+ </main>
+diff --git a/stage/app.js b/stage/app.js
+index 0fb0951..0a2367b 100644
+--- a/stage/app.js
++++ b/stage/app.js
+@@ -8,7 +8,7 @@ import * as R from "../memory.js";
+ import * as M from "../media.js";
+ import * as ME from "../me.js";
+ import { Venice } from "../venice.js";
+-import { $ as onPage, h, linkish, toast } from "../ui.js";
++import { $ as onPage, h, enterSends, keepKeys, linkish, toast } from "../ui.js";
+ import { plotOf, split } from "./plot.js";
+ import { SAMPLE } from "./sample.js";
+ import * as L from "./live.js";
+@@ -156,7 +156,8 @@ function hearAs(id) { ear = id; openEars(false); if (show) { show.ear = id; if (
+ const listed = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a.at(-1));
+ function lineEl(b, i) {
+   const m = memberOf(b.who), l = cur.scene.lines.find((x) => x.id === b.id) || {}, deaf = !!ear && !b.heard.includes(ear), told = b.who === SC.NARRATOR || l.cast;
+-  const words = deaf ? ["· · ·"] : told ? [b.say || l.text || ""] : split(l.text || "").map((p) => (p.do ? h("em", { text: p.do + " " }) : p.say + " ")); if (!deaf && !words.length) words.push(l.media ? h("em", { text: l.media.kind === "voice-in" ? "a voice note" : l.media.kind === "clip" ? "sends a clip" : "a picture" }) : "…");
++  const words = deaf ? ["· · ·"] : told ? [b.say || l.text || ""] : (b.who === SC.YOU ? (l.text || "").split(/\n+/) : [l.text || ""]).map(split).filter((ps) => ps.length).flatMap((ps, n) => [...(n ? [h("br")] : []), ...ps.map((p) => (p.do ? h("em", { text: p.do + " " }) : p.say + " "))]);   // (yours keeps the new lines you gave it)
++  if (!deaf && !words.length) words.push(l.media ? h("em", { text: l.media.kind === "voice-in" ? "a voice note" : l.media.kind === "clip" ? "sends a clip" : "a picture" }) : "…");
+   const mine = b.who === SC.YOU, missed = m && b.say && !ear ? [...cur.scene.cast, ...(cur.me ? [cur.me] : [])].filter((c) => c.id !== b.who && !b.heard.includes(c.id) && b.state[c.id] && b.state[c.id].place !== "off").map((c) => (c.id === SC.YOU && c.oneself && cur.kind !== "shared" ? "you" : first(c.name))) : [], prev = i && plot.beats[i - 1].who === b.who && plot.beats[i - 1].as === b.as;
+   return h("li", { class: `${told ? "told" : b.who === SC.YOU ? "me" : "them"}${deaf ? " deaf" : ""}`, "data-n": String(i) }, (mine ? b.as || (cur.me && cur.me.oneself) : m) && !told && !prev ? h("span", { class: "lwho" }, face(m || asMember(cur.scene)), mine ? sayer(b) : m.name) : null,
+     h("button", { type: "button", class: "bub", title: "play from here", onclick: () => jump(i, true) }, ...words), missed.length ? h("span", { class: "unheard", text: `${listed(missed)} ${missed.length === 1 && missed[0] !== "you" ? "doesn't" : "don't"} hear this` }) : null);
+@@ -168,7 +169,12 @@ let touched = 0; for (const ev of ["wheel", "touchmove", "pointerdown"]) $("#lin
+ /** the line being played, marked, and in view (unless you're reading somewhere else) */
+ function drawAt(n, now = false) {
+   const ol = $("#lines"); for (const li of ol.querySelectorAll("li.now")) { li.classList.remove("now"); li.removeAttribute("aria-current"); } const li = ol.querySelector(`li[data-n="${n}"]`); $("#seek").value = String(n); $("#seek").setAttribute("aria-valuetext", `line ${n + 1} of ${plot.beats.length}`); if (!li) return; li.classList.add("now"); li.setAttribute("aria-current", "true");
+-  if (now || Date.now() - touched > 4000) ol.scrollTo({ top: li.offsetTop - ol.offsetTop - ol.clientHeight * 0.4 + li.offsetHeight / 2, behavior: still.matches || now ? "auto" : "smooth" });
++  if (now || Date.now() - touched > 4000) settle(li, !now);
++}
++/** line li where it's easily read: a bit above the middle of the script, and never under the small stage */
++function settle(li, smooth = false) {
++  const ol = $("#lines"), half = li.offsetHeight / 2, high = ol.clientHeight, { top, bottom } = float.over, mid = Math.max(top + half, Math.min(high - bottom - half, high * 0.4));
++  ol.scrollTo({ top: li.offsetTop - ol.offsetTop + half - mid, behavior: smooth && !still.matches ? "smooth" : "auto" });
+ }
+ 
+ // ---------- what the stage tells the page ----------
+@@ -478,7 +484,7 @@ async function goOn(turns, asked = "") {
+ function stopLive() { if (run) { run.abort(); run = null; held = false; think(""); reveal(); drawPlay(); } }
+ $("#go").addEventListener("click", () => goOn(cur.scene.run || SC.RUN)); $("#stop").addEventListener("click", () => { stopLive(); drawLive(); });
+ const sayBox = $("#say"), grow = () => { sayBox.style.height = "auto"; sayBox.style.height = Math.min(120, sayBox.scrollHeight + 2) + "px"; $("#live").classList.toggle("saying", !!sayBox.value.trim()); }; sayBox.addEventListener("input", grow);
+-$("#mebtn").addEventListener("click", pickMe); sayBox.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#live").requestSubmit(); } });
++$("#mebtn").addEventListener("click", pickMe); keepKeys($("#sayrow [type=submit]")); sayBox.addEventListener("keydown", (e) => { if (enterSends(e)) { e.preventDefault(); $("#live").requestSubmit(); } });
+ /** your line, said now, and what they say to it. in: what it was written in */
+ function speakTo(el) { const t = el.value.trim(); if (!t || !key() || !cur || !cur.scene.cast.length) return; el.value = ""; grow(); stopLive(); adopt(); const was = plot.beats.length; add(SC.yours(cur.scene, t)); if (show) { if (show.n < was - 1) jump(was, true); else { show.cut(); show.play(); drawPlay(); } } goOn(2); }
+ $("#live").addEventListener("submit", (e) => { e.preventDefault(); speakTo(sayBox); });
+@@ -492,7 +498,7 @@ const aside = h("input", { class: "fsay", placeholder: "say something", "aria-la
+ function flip() { const on = !float.how; if (float.way === "page") { kept.small = on; keep(); } if (on) float.open(); else float.close(); }
+ const AWAY = { window: "The stage is in a small window, on top of everything.", video: "The stage is floating, on top of everything.", page: "" };
+ float = new Float($("#box"), { pic: $("#c"), sub: $("#sub"), wait: $("#wait"), bar }, {
+-  corner: kept.corner, keep: (c) => { kept.corner = c; keep(); }, area: () => { const a = $("#lines").getBoundingClientRect(); return { left: 0, right: innerWidth, top: a.top, bottom: a.bottom }; },
++  corner: kept.corner, keep: (c) => { kept.corner = c; keep(); const li = $("#lines li.now"); if (li) settle(li); }, area: () => { const a = $("#lines").getBoundingClientRect(); return { left: 0, right: innerWidth, top: a.top, bottom: a.bottom }; },
+   tick: frame, tap: flip, play: (on) => { if (on !== $("#play").classList.contains("on")) setPlay(on); }, step: (n) => jump((show ? show.n : 0) + n),
+   /** closed over there, and you're not here: that's enough of it, then */
+   shut: () => setTimeout(() => { if (document.hidden && !float.how) { stopLive(); setPlay(false); } }, 500),
+@@ -502,7 +508,20 @@ float = new Float($("#box"), { pic: $("#c"), sub: $("#sub"), wait: $("#wait"), b
+     aside.hidden = !key() || !cur || !cur.scene.cast.length; aside.placeholder = sayBox.placeholder; $("#home").target = float.out ? "_blank" : ""; last = 0; watch(); fit(); if (show) draw(); drawPlay(); if (plot) drawAt(show ? Math.max(0, show.n) : 0, true);
+   },
+ });
+-watch(); new ResizeObserver(() => float.place()).observe($("#lines")); for (const e of ["pointerenter", "pointerdown", "focus"]) $("#pop").addEventListener(e, () => float.ready()); for (const id of ["#pop", "#popback"]) $(id).addEventListener("click", flip);
++/** the script got taller or shorter (a keyboard, the handle, a long message): the small stage keeps to its corner, and the line being said stays in view */
++let high = 0; new ResizeObserver(() => { const ol = $("#lines"), li = ol.querySelector("li.now"), y = li ? li.offsetTop - ol.offsetTop - ol.scrollTop : 0, seen = li && high && y < high && y + li.offsetHeight > 0; high = ol.clientHeight; float.place(); if (seen && high) settle(li); }).observe($("#lines"));
++watch(); for (const e of ["pointerenter", "pointerdown", "focus"]) $("#pop").addEventListener(e, () => float.ready()); for (const id of ["#pop", "#popback"]) $(id).addEventListener("click", flip);
++
++// ---------- writing on a phone: the page keeps to what the keyboard leaves of the screen ----------
++// Chrome on Android makes the page shorter by itself (interactive-widget, in its head). An iPhone slides it up instead, and the stage off the top with it
++if (window.visualViewport) {
++  const eye = window.visualViewport, page = document.body; let tall = 0, wide = 0;
++  const fits = () => {
++    if (innerWidth !== wide) { wide = innerWidth; tall = 0; } tall = Math.max(tall, eye.height); const a = document.activeElement, was = page.classList.contains("typing"), up = !!a && a.matches("textarea, input:not([type=range], [type=checkbox], [type=file])") && eye.scale < 1.02 && tall - eye.height > 120;
++    page.classList.toggle("typing", up); page.style.top = up ? Math.max(0, eye.offsetTop) + "px" : ""; page.style.height = up ? eye.height + "px" : ""; if (up) float.place(); else if (was) scrollTo(0, 0);
++  };
++  fits(); for (const e of ["resize", "scroll"]) eye.addEventListener(e, fits); addEventListener("focusout", () => setTimeout(fits, 400));   // (not at once: a tap on Send would find the button gone from under it)
++}
+ 
+ // ---------- a phone held upright: how much of it the stage gets ----------
+ {
+diff --git a/stage/float.js b/stage/float.js
+index c301a63..c1eb7c9 100644
+--- a/stage/float.js
++++ b/stage/float.js
+@@ -31,7 +31,7 @@ export class Float {
+    * draw, while the page is hidden; play(on), step(n): the browser's own buttons; shut(): it was closed over there; tap(): the small one, tapped; area(): where on
+    * the page it may float; corner, keep(c): which corner }
+    */
+-  constructor(box, { pic, sub, wait, bar }, on) { Object.assign(this, { box, pic, sub, wait, bar, on, how: "", win: window, way: wayOf(), corner: on.corner || "tr" }); }
++  constructor(box, { pic, sub, wait, bar }, on) { Object.assign(this, { box, pic, sub, wait, bar, on, how: "", win: window, way: wayOf(), corner: on.corner || "tr", over: { top: 0, bottom: 0 } }); }
+   /** out of the page: it goes on when the page is hidden */
+   get out() { return this.how === "window" || this.how === "video"; }
+ 
+@@ -44,7 +44,7 @@ export class Float {
+   /** home again */
+   back() {
+     const how = this.how; if (!how) return; this.how = ""; this.win = window; if (this.mark) { this.mark.replaceWith(this.box); this.mark = null; }
+-    if (how === "video") { this.beat.terminate(); for (const t of this.film.getTracks()) t.stop(); this.v.remove(); this.v = null; this.session(false); } if (how === "page") { this.grab.remove(); this.box.removeAttribute("style"); } this.on.moved("");
++    if (how === "video") { this.beat.terminate(); for (const t of this.film.getTracks()) t.stop(); this.v.remove(); this.v = null; this.session(false); } if (how === "page") { this.grab.remove(); this.box.removeAttribute("style"); this.over = { top: 0, bottom: 0 }; } this.on.moved("");
+   }
+   /** the page's theme, in the other window too */
+   dress(d = this.win.document) { if (d === document) return; const a = document.documentElement, b = d.documentElement; b.lang = a.lang; b.style.cssText = a.style.cssText; for (const k of ["data-theme"]) if (a.hasAttribute(k)) b.setAttribute(k, a.getAttribute(k)); else b.removeAttribute(k); d.title = document.title; }
+@@ -91,10 +91,10 @@ export class Float {
+     this.how = "page"; const g = (this.grab = document.createElement("button")), s = this.box.style; g.type = "button"; g.className = "fgrab"; g.setAttribute("aria-label", "make the stage big again; drag to move it"); this.box.append(g); let from = null, moved = 0;
+     g.addEventListener("pointerdown", (e) => { g.setPointerCapture(e.pointerId); from = { x: e.clientX - this.at.x, y: e.clientY - this.at.y, ax: e.clientX, ay: e.clientY }; moved = 0; });
+     g.addEventListener("pointermove", (e) => { if (!from) return; moved = Math.max(moved, Math.hypot(e.clientX - from.ax, e.clientY - from.ay)); if (moved > 6) { s.transition = "none"; this.put({ x: e.clientX - from.x, y: e.clientY - from.y }); } });
+-    const up = () => { if (!from) return; from = null; s.transition = ""; if (moved > 6) { this.corner = cornerBy(this.on.area(), this.size, this.at.x, this.at.y); this.on.keep(this.corner); this.place(); } }; g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up); g.addEventListener("click", () => { if (moved <= 6) this.on.tap(); moved = 0; });
++    const up = () => { if (!from) return; from = null; s.transition = ""; if (moved > 6) { this.corner = cornerBy(this.on.area(), this.size, this.at.x, this.at.y); this.place(); this.on.keep(this.corner); } }; g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up); g.addEventListener("click", () => { if (moved <= 6) this.on.tap(); moved = 0; });
+     this.on.moved("page"); this.place();
+   }
+   put(p) { this.at = p; this.box.style.transform = `translate(${p.x}px, ${p.y}px)`; }
+-  /** in its corner, whatever the page's size is now */
+-  place() { if (this.how !== "page") return; const r = this.on.area(), w = Math.round(clamp(Math.min((r.right - r.left) * 0.46, (r.bottom - r.top) * 0.9), 150, 300)); this.size = { w, h: Math.round(w / 1.5) }; this.box.style.width = w + "px"; this.box.style.height = this.size.h + "px"; this.put(cornerAt(r, this.size, this.corner)); const top = this.corner[0] === "t"; for (const [k, on] of [["--ft", top], ["--fb", !top]]) document.body.style.setProperty(k, on ? this.size.h + 20 + "px" : "0px"); }
++  /** in its corner, whatever the page's size is now. over: how much of the script it's in front of, at the top and at the bottom */
++  place() { if (this.how !== "page") return; const r = this.on.area(), w = Math.round(clamp(Math.min((r.right - r.left) * 0.46, (r.bottom - r.top) * 0.9), 150, 300)); this.size = { w, h: Math.round(w / 1.5) }; this.box.style.width = w + "px"; this.box.style.height = this.size.h + "px"; this.put(cornerAt(r, this.size, this.corner)); const top = this.corner[0] === "t", h = this.size.h + 20; this.over = { top: top ? h : 0, bottom: top ? 0 : h }; for (const [k, v] of [["--ft", this.over.top], ["--fb", this.over.bottom]]) document.body.style.setProperty(k, v + "px"); }
+ }
+diff --git a/stage/index.html b/stage/index.html
+index e7b96f5..046e5e1 100644
+--- a/stage/index.html
++++ b/stage/index.html
+@@ -85,7 +85,7 @@
+     </section>
+     <form id="live" class="live">
+       <p id="status" class="status" role="status"></p>
+-      <div class="say" id="sayrow"><button type="button" class="mebtn" id="mebtn" aria-haspopup="dialog" aria-label="Who you are here"></button><textarea id="say" rows="1" placeholder="say something to them" aria-label="Say something to them"></textarea><button class="btn" type="submit">Say it</button></div>
++      <div class="say" id="sayrow"><button type="button" class="mebtn" id="mebtn" aria-haspopup="dialog" aria-label="Who you are here"></button><textarea id="say" name="say-search" rows="1" placeholder="say something to them" aria-label="Say something to them" autocomplete="off" enterkeyhint="enter"></textarea><button class="btn" type="submit">Say it</button></div>
+       <div class="golive"><button type="button" class="btn solid" id="go">Keep going<span>, live</span></button><button type="button" class="btn" id="stop" hidden>Stop</button><span id="spent" class="spent"></span></div>
+     </form>
+   </section>
+diff --git a/stage/stage.css b/stage/stage.css
+index 1fe78aa..c4fe8a9 100644
+--- a/stage/stage.css
++++ b/stage/stage.css
+@@ -184,6 +184,10 @@ li.deaf .bub { color: var(--dim); letter-spacing: 0.25em; }
+ @media (min-width: 621px) and (max-width: 860px) and (orientation: portrait) { .theatre { grid-template-rows: minmax(150px, var(--stage, 46%)) minmax(0, 1fr); } }
+ /* writing with the keyboard up, where the page shrinks to make room for it: the stage steps back, never away */
+ @media (max-width: 620px) and (max-height: 520px) { .theatre { grid-template-rows: minmax(96px, 30%) minmax(0, 1fr); } .deck, .grip { display: none !important; } }
++/* the same where it doesn't shrink, an iPhone: app.js puts the page in what's left of the screen */
++.stagepage.typing { position: fixed; left: 0; right: 0; min-height: 0; }
++.typing .toast { position: absolute; }
++@media (max-width: 620px) { .typing:not(.away) .theatre { grid-template-rows: minmax(96px, 30%) minmax(0, 1fr); } .typing :is(.deck, .grip) { display: none !important; } .typing .live { padding-bottom: 8px; } }
+ /* a phone on its side: only the stage (and the list, while nobody's on it) */
+ @media (min-width: 560px) and (max-height: 480px) and (orientation: landscape) {
+   .stagepage:not(.nobody) .theatre { grid-template-columns: minmax(0, 1fr); }
+diff --git a/tests/typing.test.mjs b/tests/typing.test.mjs
+new file mode 100644
+index 0000000..c691b44
+--- /dev/null
++++ b/tests/typing.test.mjs
+@@ -0,0 +1,35 @@
++// the boxes you type in: what Enter does (ui.js), and what a phone makes of them
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++let touch = false; globalThis.matchMedia = (q) => ({ matches: q === "(pointer: coarse)" && touch });
++const { enterSends } = await import("../ui.js");
++
++const at = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8"), press = (o = {}) => enterSends({ key: "Enter", shiftKey: false, metaKey: false, ctrlKey: false, isComposing: false, ...o });
++
++test("Enter sends on a computer, and is a new line on a phone", () => {
++  touch = false; assert.equal(press(), true); assert.equal(press({ shiftKey: true }), false, "Shift+Enter: a new line"); assert.equal(press({ isComposing: true }), false, "an accent or a kana, being put in"); assert.equal(press({ key: "a" }), false);
++  touch = true; assert.equal(press(), false, "the return key of a keyboard on the screen"); assert.equal(press({ metaKey: true }), true, "a tablet with a keyboard of its own"); assert.equal(press({ ctrlKey: true }), true); assert.equal(press({ metaKey: true, isComposing: true }), false);
++});
++
++test("the message boxes ask for a keyboard with a new line on it", () => {
++  for (const p of ["index.html", "scene/index.html", "stage/index.html"]) { const box = at(p).match(/<textarea id="say"[^>]*>/)[0]; assert.match(box, /enterkeyhint="enter"/, p); assert.match(box, /autocomplete="off"/, p); }
++});
++
++// Safari offers you your own name, address or email for a box with such a word in its name, id, label, placeholder, title or aria-label. It
++// doesn't mind autocomplete="off". But one with "search" in any of those it leaves alone (its FormMetadata.js looks for that first)
++const words = (s) => String(s || "").replace(/[\d_.-]/g, " ").replace(/[a-z][A-Z]/g, (e) => e[0] + " " + e[1]), CONTACT = /\b(name|first|last|e-?mail|phone|tel|mobile|address|street|city|state|country|zip|postal|company|organi[sz]ation|birthday|job title)\b/i, LEFT = /search\b/i;
++const attr = (tag, k) => (tag.match(new RegExp(`\\s${k}="([^"]*)"`)) || [])[1] || "";
++
++test("no box about a made-up person offers you your own name", () => {
++  let seen = 0;
++  for (const p of ["index.html", "scene/index.html", "stage/index.html"]) {
++    const html = at(p), named = new Map([...html.matchAll(/<label[^>]*\sfor="([^"]+)"[^>]*>([\s\S]*?)<\/label>/g)].map((m) => [m[1], m[2].replace(/<[^>]*>/g, " ")]));
++    for (const m of html.matchAll(/(?:<label[^>]*>([^<]*))?<(?:input|textarea)\b[^>]*>/g)) {
++      const tag = m[0].slice(m[0].search(/<(input|textarea)/)); if (/type="(checkbox|range|file|password|search|color)"/.test(tag)) continue; seen++;
++      const says = [attr(tag, "name"), attr(tag, "id"), m[1], named.get(attr(tag, "id")), attr(tag, "placeholder"), attr(tag, "title"), attr(tag, "aria-label")].map(words);
++      if (says.some((s) => CONTACT.test(s))) assert.ok([attr(tag, "name"), attr(tag, "id")].map(words).some((s) => LEFT.test(s)), `${p}: ${tag.slice(0, 120)}`);
++    }
++  }
++  assert.ok(seen > 12, `${seen} boxes looked at`); assert.match(at("me.js"), /id: "me-name", name: "called-search"/, "who you are here");
++});
+diff --git a/ui.js b/ui.js
+index 9ec98a6..c448d0d 100644
+--- a/ui.js
++++ b/ui.js
+@@ -21,6 +21,12 @@ export function h(tag, attrs = {}, ...kids) {
+   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+   return el;
+ }
++/** a finger does the pointing here, so the keyboard is on the screen */
++export const byTouch = () => matchMedia("(pointer: coarse)").matches;
++/** Enter, in a box you write to someone in: it sends on a computer (Shift+Enter is a new line). A phone's return key is a new line, as in any other app, and the button sends */
++export const enterSends = (e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (!byTouch() || e.metaKey || e.ctrlKey);
++/** the button beside such a box: pressing it leaves a phone's keyboard up, so you can go on writing */
++export const keepKeys = (btn) => btn.addEventListener("mousedown", (e) => { if (byTouch()) e.preventDefault(); });
+ /** items with " / " between them, the way the page writes its links */
+ export const slashed = (items) => items.filter(Boolean).flatMap((it, i) => (i ? [" / ", it] : [it]));
+ /** a button that reads like a link */
