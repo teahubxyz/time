@@ -1,0 +1,204 @@
+diff --git a/OWNER.md b/OWNER.md
+index ae0a444..0af1218 100644
+--- a/OWNER.md
++++ b/OWNER.md
+@@ -99,6 +99,13 @@ and not affiliated with it.
+    isn't: it's fetched when someone's cast as it, from Skoot's CDN or its own home, made light and kept in this browser
+    (`stage/roster.js`, `stage/lighten.js`). A character goes by the same key in both, so one picked here is the same one
+    there. Picking is `stage/picker.js`, which Back office uses too; `tests/roster.test.mjs` holds its rules.
++13. **The stage floats.** The human owner's idea on 2026-12-31, from the browser that floats beside a chat in Claude Duet.
++   `stage/float.js` goes the best way the browser at hand has: a small window that stays on top, with the stage itself in
++   it, play and a box to speak in (Chrome, Edge and Firefox on a computer); the browser's own floating video, with the
++   stage filmed for it, words and all (Safari on a Mac, Chrome on Android); or small over the script, with the script
++   filling the page (an iPhone or iPad, where nothing draws once you've left the browser: iOS keeps the GPU for the app in
++   front, so out there even an app of our own could only play a video of it). While it floats out of the page it goes on with the tab
++   behind others, and acts out what's said in the same scene's chat in another tab. Closed out there, it stops.
+ 
+ ## The next moves
+ 
+diff --git a/index.html b/index.html
+index f1e3788..3d6c6ba 100644
+--- a/index.html
++++ b/index.html
+@@ -319,7 +319,7 @@
+       <li>They remember. Every dozen messages, a character you wrote, imported or remixed writes down what they remember of your chats: what you've told them, what happened, what they've said about themselves. It goes into every chat with them, so a new chat picks up where the last one left off. Read it, add to it, or make them forget, on their card.</li>
+       <li>More than texts. When you come back after a while, characters text first, in the chat you open and in a few of your others, and they send a photo or a voice note when it fits, out of a daily allowance you set. Ask them for a photo or a short clip whenever you like: a clip always shows Venice's price first, and is made only if you say yes. Slide through a clip to keep any moment of it as a photo, or to start the next clip there. Photos and clips go to Venice on your own key. Switch them on, and they hear your voice notes and see your photos.</li>
+       <li>Be someone. The face beside the message box is you. Tap it to be someone else in that chat or scene: a name, who they are, a picture, or one of your own characters. They're treated as whoever you're playing, and what characters remember of them is kept apart from you.</li>
+-      <li>Scenes. Put several of them in one conversation, set the scene, and let them talk or step in yourself. Add someone from a chat's ⓘ, or pick more than one with + on your chats. Stage, at the top of a scene, has it <a href="stage/">acted out</a>, with you in it if you like.</li>
++      <li>Scenes. Put several of them in one conversation, set the scene, and let them talk or step in yourself. Add someone from a chat's ⓘ, or pick more than one with + on your chats. Stage, at the top of a scene, has it <a href="stage/">acted out</a>, with you in it if you like, and can float on top while you do something else.</li>
+       <li>Keep them. Export a character as a file, or remix them into someone new; the credit stays in the card. Settings backs up everything as one .zip: characters, chats, scenes, photos and clips.</li>
+     </ol>
+   </div>
+diff --git a/stage/app.js b/stage/app.js
+index b3485e6..0fb0951 100644
+--- a/stage/app.js
++++ b/stage/app.js
+@@ -95,7 +95,7 @@ async function empty() {
+ /** put a scene on: { scene, kind: "mine" | "sample" | "shared", bodies }. push: a step of its own, so back leads to the list */
+ async function open(next, { at = 0, play = !still.matches, push = false } = {}) {
+   if (casting() && (!cur || cur.scene.id !== next.scene.id)) closeCast(false); const t = ++token; stopLive(); held = false; cur = next; ear = ""; looks = {}; person(""); for (const el of tags.values()) el.remove(); tags.clear(); cards = mine(); quiet(); voices.skip(); hows.clear(); locals = null; failed = 0; if (kept.hear) wake(); document.body.classList.remove("nobody"); $("#home").href = cur.kind === "mine" ? "../?scene=" + encodeURIComponent(cur.scene.id) : "../";
+-  cur.me = meIn(cur); plot = plotOf(cur.scene, {}, cur.me); at = Math.min(at, Math.max(0, plot.beats.length - 1)); drawHead(); drawEars(); drawLines(); $("#seek").max = String(Math.max(0, plot.beats.length - 1)); drawAt(at); drawLive(); drawSound(); prime(at);
++  cur.me = meIn(cur); plot = plotOf(cur.scene, {}, cur.me); at = Math.min(at, Math.max(0, plot.beats.length - 1)); drawHead(); drawEars(); drawLines(); $("#seek").max = String(Math.max(0, plot.beats.length - 1)); drawAt(at); drawLive(); drawSound(); prime(at); if (kept.small && float.way === "page") float.open();
+   history[push ? "pushState" : "replaceState"](null, "", cur.kind === "shared" ? location.pathname + location.hash : "?s=" + (cur.kind === "mine" ? encodeURIComponent(cur.scene.id) : SHORT));
+   if (!show && !(await raise())) return; if (t !== token) return;
+   show.pause(); show.clear(); show.ear = ""; show.use(plot); show.cue(at); show.playing = false; drawPlay(); say(null); looks = dressers();
+@@ -283,7 +283,7 @@ $("#sound").addEventListener("click", () => { if (asking()) return yes(); kept.h
+ // heard and not seen: a scene goes on in a tab you've left, on a computer. On a phone that's put away it waits
+ document.addEventListener("visibilitychange", () => {
+   clearInterval(ghost); if (float.out) return; if (!show || !show.playing || !kept.hear) return; if (!document.hidden) return goingOn(); if (!show.run || !audible(show.run.b) || !matchMedia("(pointer: fine)").matches) return quiet();
+-  let t = performance.now(); ghost = setInterval(() => { const n = performance.now(); for (; t < n; t += 100) show.tick(Math.min(100, n - t) / 1000); t = n; }, 200);
++  let t = performance.now(); ghost = setInterval(() => { const n = performance.now(); for (; t < n; t += 100) show.tick(Math.min(100, n - t) / 1000); t = n; look(); }, 200);
+ });
+ 
+ // ---------- the picture: size, theme, camera, names ----------
+@@ -294,12 +294,14 @@ function paint() { if (show) show.paint(isDark(), accent()); if (float.how === "
+ new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] }); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paint);
+ let sizes = null; const watch = () => { if (sizes) sizes.disconnect(); sizes = new float.win.ResizeObserver(fit); sizes.observe($("#box")); };
+ const tags = new Map(), spot = {}; let over = "";
+-let drawing = 0;
++let drawing = 0, waiting = [];
++/** who's waiting for the scene to get somewhere: asked with every frame, as a page that's behind others has slow timers */
++const look = () => { if (waiting.length) waiting = waiting.filter((there) => !there()); };
+ /** frame after frame, asked for from the window the stage is in: a page that's hidden gets none */
+ function draw() { const n = ++drawing, w = float.win, next = () => { if (n !== drawing) return; w.requestAnimationFrame(next); frame(); }; w.requestAnimationFrame(next); }
+ function frame() {
+   if (document.hidden && !float.out) { last = 0; return; } const t = performance.now(), dt = last ? (t - last) / 1000 : 0.016; last = t; const stall = dt > 0.25;
+-  show.tick(stall ? (lag ? 0.2 : 0.03) : dt); show.draw(); float.shoot(); lag = stall;   // one long frame is a hiccup and passes unseen; when they all are, time still has to move
++  show.tick(stall ? (lag ? 0.2 : 0.03) : dt); show.draw(); float.shoot(); look(); lag = stall;   // one long frame is a hiccup and passes unseen; when they all are, time still has to move
+   // slow here: fewer pixels rather than fewer frames
+   slow = slow * 0.95 + (dt > 0.028 ? 1 : 0) * 0.05; if (slow > 0.6 && dpr > 1) { dpr = Math.max(1, dpr - 0.35); slow = 0; fit(); }
+   const r = show.run; if (now && now.k && r) voices.place(panOf(r.b)); else if (kept.hear && !now && show.playing && r && r.said && !r.over && r.b.say && memberOf(r.b.who) && !["", "ask"].includes(sourceOf(r.b))) { const s = r.t - r.talk; murmur.say("one", r.b.speech.mouth(s), tune(pitchOf(nameNow(r.b.who)), Math.min(1, s / r.b.speech.d), /\?["”’)]*$/.test(r.b.say)), faint(r.b)); }
+@@ -340,7 +342,7 @@ function openCast(id = "", on = "") {
+   drawCast(); if (!was) $("#castdone").focus({ preventScroll: true });
+ }
+ function closeCast(back = true) {
+-  if (!casting()) return; $("#cast").hidden = true; document.body.classList.remove("casting"); $("#castbtn").setAttribute("aria-expanded", "false"); quiet(); if (show) show.fitting(""); const go = after; after = false; if (!back || !show) return; drawAt(Math.max(0, show.n), true); $("#castbtn").focus({ preventScroll: true }); if (go) setPlay(true); else say(show.run && !show.run.over ? show.run.b : null);
++  if (!casting()) return; $("#cast").hidden = true; document.body.classList.remove("casting"); $("#castbtn").setAttribute("aria-expanded", "false"); quiet(); if (show) show.fitting(""); if (kept.small && float.way === "page") float.open(); const go = after; after = false; if (!back || !show) return; drawAt(Math.max(0, show.n), true); $("#castbtn").focus({ preventScroll: true }); if (go) setPlay(true); else say(show.run && !show.run.over ? show.run.b : null);
+ }
+ function drawCast() {
+   const you = cur.me || asMember(cur.scene), mine = who === SC.YOU, role = roleIn(cur.scene), told = who === SC.NARRATOR;
+@@ -455,7 +457,7 @@ function catchUp() {
+ const modelOf = (m) => m.model || (m.card && m.card.model) || local.get(K.model, C.DEFAULT_MODEL) || C.DEFAULT_MODEL;
+ function memoryFor(m) { if ((local.get("havre.abilities", {}) || {}).memory === false || cur.scene.remember === false) return []; const all = local.get(K.memory, {}) || {}, c = m.card || {}, id = c.engine && c.engine.venice_character ? null : c.id; try { return id && all[id] ? R.lines(R.select(R.readMemory(all[id]).notes)) : []; } catch { return []; } }
+ /** resolves once the last line there is has started playing: the next is written while it's being said */
+-const caughtUp = (signal) => new Promise((ok) => { const look = () => (signal.aborted || !show || show.n >= plot.beats.length - 1 ? ok() : setTimeout(look, 120)); look(); });
++const caughtUp = (signal) => new Promise((ok) => { const there = () => (signal.aborted || !show || show.n >= plot.beats.length - 1 ? (ok(), true) : false); if (there()) return; waiting.push(there); signal.addEventListener("abort", () => ok(), { once: true }); });
+ async function goOn(turns, asked = "") {
+   if (run || !cur || !cur.scene.cast.length) return; if (!key()) return drawLive(); held = false; const ctrl = run = new AbortController(), v = new Venice(key()); $("#status").classList.remove("bad"); drawLive(); let made = 0, said = 0, why = "";
+   // you hear them too, unless you've said otherwise: it's the same key, and what it comes to is on the page
+@@ -486,10 +488,12 @@ addEventListener("storage", (e) => { if (e.key === K.key && cur) drawLive(); if
+ /** the page's own buttons again, for the window: a press there is a press here, and they look the same */
+ const twin = (id, more = "") => { const a = $(id), b = a.cloneNode(true), same = () => { for (const k of ["class", "title", "aria-label", "aria-pressed", "hidden", "disabled"]) if (a.hasAttribute(k)) b.setAttribute(k, a.getAttribute(k)); else b.removeAttribute(k); if (more) b.classList.add(more); }; same(); b.removeAttribute("id"); b.addEventListener("click", () => a.click()); new MutationObserver(same).observe(a, { attributes: true }); return b; };
+ const aside = h("input", { class: "fsay", placeholder: "say something", "aria-label": "Say something to them", enterkeyhint: "send" }), bar = h("form", { class: "fbar", onsubmit: (e) => { e.preventDefault(); speakTo(aside); } }, twin("#prev", "step"), twin("#play"), twin("#next", "step"), aside, twin("#go"), twin("#stop"), twin("#sound"));
++/** out, or back. Over the script, it's how you like the page, so it's like that the next time too */
++function flip() { const on = !float.how; if (float.way === "page") { kept.small = on; keep(); } if (on) float.open(); else float.close(); }
+ const AWAY = { window: "The stage is in a small window, on top of everything.", video: "The stage is floating, on top of everything.", page: "" };
+ float = new Float($("#box"), { pic: $("#c"), sub: $("#sub"), wait: $("#wait"), bar }, {
+   corner: kept.corner, keep: (c) => { kept.corner = c; keep(); }, area: () => { const a = $("#lines").getBoundingClientRect(); return { left: 0, right: innerWidth, top: a.top, bottom: a.bottom }; },
+-  tick: frame, tap: toggle, play: (on) => { if (on !== $("#play").classList.contains("on")) setPlay(on); }, step: (n) => jump((show ? show.n : 0) + n),
++  tick: frame, tap: flip, play: (on) => { if (on !== $("#play").classList.contains("on")) setPlay(on); }, step: (n) => jump((show ? show.n : 0) + n),
+   /** closed over there, and you're not here: that's enough of it, then */
+   shut: () => setTimeout(() => { if (document.hidden && !float.how) { stopLive(); setPlay(false); } }, 500),
+   moved(how) {
+@@ -498,7 +502,7 @@ float = new Float($("#box"), { pic: $("#c"), sub: $("#sub"), wait: $("#wait"), b
+     aside.hidden = !key() || !cur || !cur.scene.cast.length; aside.placeholder = sayBox.placeholder; $("#home").target = float.out ? "_blank" : ""; last = 0; watch(); fit(); if (show) draw(); drawPlay(); if (plot) drawAt(show ? Math.max(0, show.n) : 0, true);
+   },
+ });
+-watch(); addEventListener("resize", () => float.place()); for (const e of ["pointerenter", "pointerdown", "focus"]) $("#pop").addEventListener(e, () => float.ready()); $("#pop").addEventListener("click", () => (float.how ? float.close() : float.open())); $("#popback").addEventListener("click", () => float.close());
++watch(); new ResizeObserver(() => float.place()).observe($("#lines")); for (const e of ["pointerenter", "pointerdown", "focus"]) $("#pop").addEventListener(e, () => float.ready()); for (const id of ["#pop", "#popback"]) $(id).addEventListener("click", flip);
+ 
+ // ---------- a phone held upright: how much of it the stage gets ----------
+ {
+diff --git a/stage/float.js b/stage/float.js
+index e9a6744..c301a63 100644
+--- a/stage/float.js
++++ b/stage/float.js
+@@ -18,11 +18,17 @@ export const cornerAt = (r, s, c, gap = 10) => ({ x: Math.round(c[1] === "l" ? r
+ /** the corner it's nearest to, let go at x, y */
+ export const cornerBy = (r, s, x, y) => (y + s.h / 2 < (r.top + r.bottom) / 2 ? "t" : "b") + (x + s.w / 2 < (r.left + r.right) / 2 ? "l" : "r");
+ 
++/** the page's styles, in the other window: as they were read here, so they're there at once and need no net; where that can't be done, the files */
++async function styled(w) {
++  const d = w.document; try { d.adoptedStyleSheets = [...document.styleSheets].map((s) => { const c = new w.CSSStyleSheet({ baseURL: s.href || document.baseURI, media: s.media.mediaText }); c.replaceSync([...s.cssRules].map((r) => r.cssText).join("\n")); return c; }); return; } catch (e) { console.warn("the small window asks for its styles:", e); }
++  const links = [...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => Object.assign(d.createElement("link"), { rel: "stylesheet", href: l.href })), there = Promise.all(links.map((l) => new Promise((ok) => { l.onload = l.onerror = ok; }))); d.head.append(...links); await Promise.race([there, sleep(1200)]);
++}
++
+ export class Float {
+   /**
+    * box: the stage's picture with all that's laid over it. pic, sub, wait: the canvas in it, the words, and what's written when
+    * there are none. bar: controls for a window of its own. on: { moved(way): it's somewhere else now ("" is back home); tick():
+-   * draw, while the page is hidden; play(on), step(n): the browser's own buttons; tap(): the small one, tapped; area(): where on
++   * draw, while the page is hidden; play(on), step(n): the browser's own buttons; shut(): it was closed over there; tap(): the small one, tapped; area(): where on
+    * the page it may float; corner, keep(c): which corner }
+    */
+   constructor(box, { pic, sub, wait, bar }, on) { Object.assign(this, { box, pic, sub, wait, bar, on, how: "", win: window, way: wayOf(), corner: on.corner || "tr" }); }
+@@ -45,8 +51,7 @@ export class Float {
+ 
+   // ---------- a window of its own ----------
+   async window() {
+-    const w = await outer().documentPictureInPicture.requestWindow({ width: 460, height: 300 }), d = w.document, links = [...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => Object.assign(d.createElement("link"), { rel: "stylesheet", href: l.href }));
+-    const styled = Promise.all(links.map((l) => new Promise((ok) => { l.onload = l.onerror = ok; }))); this.dress(d); d.body.className = "stagepage floating"; d.head.append(...links); await Promise.race([styled, sleep(1200)]); if (w.closed) return;
++    const w = await outer().documentPictureInPicture.requestWindow({ width: 460, height: 300 }), d = w.document; this.dress(d); d.body.className = "stagepage floating"; await styled(w); if (w.closed) return;
+     this.how = "window"; this.win = w; this.box.replaceWith((this.mark = document.createComment("the stage"))); d.body.append(this.box, this.bar); w.addEventListener("pagehide", () => { if (this.win === w) { this.back(); this.on.shut(); } }); this.on.moved("window");
+   }
+ 
+@@ -57,7 +62,7 @@ export class Float {
+     const v = (this.v = document.createElement("video")); v.className = "film"; v.muted = v.playsInline = v.autoplay = true; v.setAttribute("aria-hidden", "true"); v.srcObject = this.film; document.body.append(v); v.play().catch(() => {});
+   }
+   async video() {
+-    this.ready(); const v = this.v; this.how = "video"; this.beat = new Worker(new URL("./beat.js", import.meta.url)); this.beat.onmessage = () => { if (document.hidden) this.on.tick(); }; this.on.moved("video");
++    this.ready(); const v = this.v; this.how = "video"; this.beat = new Worker(new URL("./beat.js", import.meta.url)); this.beat.onmessage = () => { if (document.hidden && performance.now() - this.shot > 26) this.on.tick(); }; this.on.moved("video");
+     for (let i = 0; i < 80 && v.readyState < 1; i++) { this.shoot(true); await sleep(25); } await v.requestPictureInPicture(); this.session(true);
+     v.addEventListener("leavepictureinpicture", () => { if (this.v === v) { this.back(); this.on.shut(); } }); for (const [e, on] of [["pause", false], ["play", true]]) v.addEventListener(e, () => { if (this.v === v && document.pictureInPictureElement === v) this.on.play(on); });
+   }
+@@ -83,7 +88,7 @@ export class Float {
+ 
+   // ---------- small, over the script ----------
+   page() {
+-    this.how = "page"; const g = (this.grab = document.createElement("button")), s = this.box.style; g.type = "button"; g.className = "fgrab"; g.setAttribute("aria-label", "play or pause; drag to move it"); this.box.append(g); let from = null, moved = 0;
++    this.how = "page"; const g = (this.grab = document.createElement("button")), s = this.box.style; g.type = "button"; g.className = "fgrab"; g.setAttribute("aria-label", "make the stage big again; drag to move it"); this.box.append(g); let from = null, moved = 0;
+     g.addEventListener("pointerdown", (e) => { g.setPointerCapture(e.pointerId); from = { x: e.clientX - this.at.x, y: e.clientY - this.at.y, ax: e.clientX, ay: e.clientY }; moved = 0; });
+     g.addEventListener("pointermove", (e) => { if (!from) return; moved = Math.max(moved, Math.hypot(e.clientX - from.ax, e.clientY - from.ay)); if (moved > 6) { s.transition = "none"; this.put({ x: e.clientX - from.x, y: e.clientY - from.y }); } });
+     const up = () => { if (!from) return; from = null; s.transition = ""; if (moved > 6) { this.corner = cornerBy(this.on.area(), this.size, this.at.x, this.at.y); this.on.keep(this.corner); this.place(); } }; g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up); g.addEventListener("click", () => { if (moved <= 6) this.on.tap(); moved = 0; });
+@@ -91,5 +96,5 @@ export class Float {
+   }
+   put(p) { this.at = p; this.box.style.transform = `translate(${p.x}px, ${p.y}px)`; }
+   /** in its corner, whatever the page's size is now */
+-  place() { if (this.how !== "page") return; const r = this.on.area(), w = Math.round(clamp((r.right - r.left) * 0.46, 150, 300)); this.size = { w, h: Math.round(w / 1.5) }; this.box.style.width = w + "px"; this.box.style.height = this.size.h + "px"; this.put(cornerAt(r, this.size, this.corner)); const top = this.corner[0] === "t"; for (const [k, on] of [["--ft", top], ["--fb", !top]]) document.body.style.setProperty(k, on ? this.size.h + 20 + "px" : "0px"); }
++  place() { if (this.how !== "page") return; const r = this.on.area(), w = Math.round(clamp(Math.min((r.right - r.left) * 0.46, (r.bottom - r.top) * 0.9), 150, 300)); this.size = { w, h: Math.round(w / 1.5) }; this.box.style.width = w + "px"; this.box.style.height = this.size.h + "px"; this.put(cornerAt(r, this.size, this.corner)); const top = this.corner[0] === "t"; for (const [k, on] of [["--ft", top], ["--fb", !top]]) document.body.style.setProperty(k, on ? this.size.h + 20 + "px" : "0px"); }
+ }
+diff --git a/tests/float.test.mjs b/tests/float.test.mjs
+new file mode 100644
+index 0000000..1b97838
+--- /dev/null
++++ b/tests/float.test.mjs
+@@ -0,0 +1,29 @@
++// the stage, small and on top (stage/float.js): which way it goes in which browser, and where the small one sits
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import { wayOf, cornerAt, cornerBy } from "../stage/float.js";
++
++const at = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
++const browser = ({ windows = false, videos = true, films = true } = {}) => ({ ...(windows ? { documentPictureInPicture: {} } : {}), HTMLVideoElement: { prototype: videos ? { requestPictureInPicture() {} } : {} }, HTMLCanvasElement: { prototype: films ? { captureStream() {} } : {} } });
++
++test("it goes the best way the browser has", () => {
++  const mac = { platform: "MacIntel", maxTouchPoints: 0 }, ipad = { platform: "MacIntel", maxTouchPoints: 5 }, iphone = { platform: "iPhone", maxTouchPoints: 5 }, android = { platform: "Linux armv81", maxTouchPoints: 5 }, yes = { pictureInPictureEnabled: true }, no = { pictureInPictureEnabled: false };
++  assert.equal(wayOf(browser({ windows: true }), mac, yes), "window", "Chrome, Edge, Firefox on a computer");
++  assert.equal(wayOf(browser(), mac, yes), "video", "Safari on a Mac"); assert.equal(wayOf(browser(), android, yes), "video", "Chrome on Android");
++  assert.equal(wayOf(browser(), android, no), "page", "a phone that's told not to float videos"); assert.equal(wayOf(browser({ videos: false }), android, no), "page", "Firefox on Android");
++  for (const n of [iphone, ipad]) assert.equal(wayOf(browser(), n, yes), "page", "iOS stops a page's drawing when it's out of sight");
++});
++
++test("the small one keeps to a corner, inside the script", () => {
++  const r = { left: 0, right: 390, top: 104, bottom: 780 }, s = { w: 179, h: 119 };
++  assert.deepEqual(["tl", "tr", "bl", "br"].map((c) => cornerAt(r, s, c)), [{ x: 10, y: 114 }, { x: 201, y: 114 }, { x: 10, y: 651 }, { x: 201, y: 651 }]);
++  assert.deepEqual([[0, 100], [260, 120], [40, 600], [220, 500]].map(([x, y]) => cornerBy(r, s, x, y)), ["tl", "tr", "bl", "br"]);
++  for (const c of ["tl", "tr", "bl", "br"]) { const p = cornerAt(r, s, c); assert.equal(cornerBy(r, s, p.x, p.y), c, "let go in its corner, it stays there"); }
++  assert.deepEqual(cornerAt({ left: 0, right: 120, top: 0, bottom: 60 }, s, "br"), { x: 10, y: 10 }, "with no room, it isn't pushed off the page");
++});
++
++test("the page has the way out and the way back, and the files for it", () => {
++  const page = at("stage/index.html"), names = page.match(/data-files="([^"]+)"/)[1].split(" "); for (const id of ["pop", "popback", "awaynote"]) assert.match(page, new RegExp(`id="${id}"`)); for (const f of ["float.js", "beat.js"]) assert.ok(names.includes(f), f);
++  assert.match(page, /worker-src 'self'/, "the clock for a hidden page is a worker"); assert.match(at("stage/float.js"), /new URL\("\.\/beat\.js"/);
++});
