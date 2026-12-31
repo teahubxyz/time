@@ -1,0 +1,64 @@
+diff --git a/stage/picker.js b/stage/picker.js
+index bda961b..436c634 100644
+--- a/stage/picker.js
++++ b/stage/picker.js
+@@ -12,7 +12,7 @@ export const pictureOf = (key, base) => `${base}${key.slice(4).replace(":", "/")
+ 
+ /**
+  * root: where it goes. base: the folder the pictures are in, and from: the one roster.json is in (the same, unless it says).
+- * here(): the app's own, [{ key, name, src, mine, none }] (none: that's nobody at all), and title: what they're called together;
++ * here(): the app's own, [{ key, name, src, is, mine, none }] (is: who that is on the list; none: that's nobody at all), and title: what they're called together;
+  * who(): whose turn it is, a card { name, tagline, persona }, or null; on(): what they wear now; about(key): a line about one
+  * that isn't on the list; pick(key, progress) → a promise, false when it didn't work; stars: { get() → [keys], set(keys) };
+  * lately() → [keys]; add(): a file of your own; drop(key): take one of yours out; keys: where its keys work (/ find, s star,
+@@ -26,10 +26,12 @@ export function createPicker(root, { base, from = base, here = () => [], title =
+   root.classList.add("pk"); root.replaceChildren(el("div", { class: "pkbar" }, box, dice, fav), sets, row, list);
+ 
+   // ---------- one of them ----------
++  /** whoever lives here already is shown, and picked, as the one from here, which is lighter */
++  const ours = (xs) => { const m = new Map(here().filter((x) => x.is).map((x) => [x.is, x])); return xs.map((x) => m.get(x.key) || x); }, worn = (key) => { const k = on(); return key === k || (!!k && (here().find((x) => x.key === key) || {}).is === k); };
+   const nameOf = (key) => (by.get(key) || here().find((x) => x.key === key) || { name: "" }).name;
+   function tile(x) {
+-    const mine = !!x.mine, src = x.src != null ? x.src : pictureOf(x.key, base), had = stars.get().includes(x.key), worn = on() === x.key;
+-    return el("li", { "data-key": x.key, class: `${had ? "star" : ""}${busy === x.key ? " busy" : ""}` }, el("button", { type: "button", class: "pkt", "aria-pressed": worn ? "true" : "false", title: x.like ? `${x.name}: ${x.like}` : x.name, onclick: () => choose(x.key) },
++    const mine = !!x.mine, src = x.src != null ? x.src : pictureOf(x.key, base), had = stars.get().includes(x.key);
++    return el("li", { "data-key": x.key, class: `${had ? "star" : ""}${busy === x.key ? " busy" : ""}` }, el("button", { type: "button", class: "pkt", "aria-pressed": worn(x.key) ? "true" : "false", title: x.like ? `${x.name}: ${x.like}` : x.name, onclick: () => choose(x.key) },
+       el("span", { class: `pkpic${x.face || x.group === "squaddies" ? " full" : ""}` }, src ? el("img", { src, alt: "", loading: "lazy", decoding: "async" }) : x.none ? icon(UNSEEN) : el("span", { class: "pkno", text: [...x.name][0] || "?" })), el("span", { class: "pkn", text: x.name })), mine && drop ? el("button", { type: "button", class: "pkx", "aria-label": `Take ${x.name} out of this browser`, title: "take it out of this browser", text: "×", onclick: () => drop(x.key) }) : null);
+   }
+   const grid = (xs, ...rest) => el("ul", { class: "pkgrid" }, ...xs.map(tile), ...rest), part = (title, small, xs, x = {}, ...rest) => el("section", { class: "pkset", ...x }, el("h3", {}, title, small ? el("small", { text: small }) : null), grid(xs, ...rest));
+@@ -49,29 +51,29 @@ export function createPicker(root, { base, from = base, here = () => [], title =
+   function draw() {
+     fav.setAttribute("aria-pressed", starred ? "true" : "false"); drawSets(); drawNote(); const own = here(), plain = !q.trim() && !starred, xs = shown();
+     if (!plain) {
+-      const mine = own.filter((x) => (starred ? false : x.name.toLowerCase().includes(q.trim().toLowerCase()))), got = [...(group ? [] : mine), ...xs], cut = more.has("found") ? got : got.slice(0, MANY);
++      const mine = own.filter((x) => (starred ? false : x.name.toLowerCase().includes(q.trim().toLowerCase()))), got = [...new Map([...(group ? [] : mine), ...(starred ? xs : ours(xs))].map((x) => [x.key, x])).values()], cut = more.has("found") ? got : got.slice(0, MANY);
+       list.replaceChildren(got.length ? part(starred ? "Starred" : `${count(got.length)} found`, "", cut) : el("p", { class: "pkempty", text: starred && !stars.get().length ? "Nothing starred yet. Pick someone, then the ☆ beside their name." : "Nobody like that. Try what they look like: robot, fruit, old, blue, hat." }), rest("found", got.length - cut.length)); return;
+     }
+     const parts = [];
+     if (!group) {
+-      const f = [...new Set([...stars.get(), ...lately()])].map((k) => by.get(k)).filter(Boolean).slice(0, 12), card = who(), fits = card ? R.suits(all, card) : [];
++      const f = [...new Set([...stars.get(), ...lately()])].map((k) => by.get(k)).filter(Boolean).slice(0, 12), card = who(), fits = card ? ours(R.suits(all, card)) : [];
+       if (fits.length) parts.push(part(`Might suit ${card.name}`, "", fits)); if (f.length) parts.push(part("Starred and lately", "", f));
+       parts.push(part(title, "", own, {}, add ? el("li", {}, el("button", { type: "button", class: "pkt add", onclick: add }, el("span", { class: "pkpic" }, icon(PLUS)), el("span", { class: "pkn", text: "Your own .vrm" }))) : null));
+     }
+-    const mine = new Set(own.map((x) => x.is).filter(Boolean));       // (some of them live here already, lighter)
+-    for (const [set, S] of Object.entries(R.SETS)) { const g = R.GROUPS.find((y) => y.id === S.group); if (group && g.id !== group) continue; const ys = xs.filter((x) => x.set === set && !mine.has(x.key)); if (!ys.length) continue; const cut = g.big && !more.has(set) ? ys.slice(0, 24) : ys; parts.push(part(S.name || g.name, `by ${g.by}${g.big ? `, ${g.big}` : ""}`, cut), rest(set, ys.length - cut.length)); }
++    const mine = new Set(group ? [] : own.map((x) => x.is).filter(Boolean));       // (they've been shown, up there)
++    for (const [set, S] of Object.entries(R.SETS)) { const g = R.GROUPS.find((y) => y.id === S.group); if (group && g.id !== group) continue; const ys = ours(xs.filter((x) => x.set === set && !mine.has(x.key))); if (!ys.length) continue; const cut = g.big && !more.has(set) ? ys.slice(0, 24) : ys; parts.push(part(S.name || g.name, `by ${g.by}${g.big ? `, ${g.big}` : ""}`, cut), rest(set, ys.length - cut.length)); }
+     if (!all.length) parts.push(el("p", { class: "pkempty", text: bad ? "" : "The rest are on their way…" })); list.replaceChildren(...parts.filter(Boolean));
+   }
+   const rest = (id, n) => (n > 0 ? el("button", { type: "button", class: "btn pkmore", onclick: () => { more.add(id); draw(); }, text: `Show the other ${count(n)}` }) : "");
+   const tilesOf = (key) => [...list.querySelectorAll("li[data-key]")].filter((li) => li.dataset.key === key), top = () => { let p = root; while (p && p.scrollHeight <= p.clientHeight + 1) p = p.parentElement; if (p) p.scrollTop = 0; };
+   /** who's worn, marked, with nothing drawn again */
+-  function mark() { for (const li of list.querySelectorAll("li[data-key]")) { const b = li.firstChild, w = li.dataset.key === on(); if ((b.getAttribute("aria-pressed") === "true") !== w) b.setAttribute("aria-pressed", w ? "true" : "false"); li.classList.toggle("busy", li.dataset.key === busy); li.classList.toggle("star", stars.get().includes(li.dataset.key)); } drawNote(); }
++  function mark() { for (const li of list.querySelectorAll("li[data-key]")) { const b = li.firstChild, w = worn(li.dataset.key); if ((b.getAttribute("aria-pressed") === "true") !== w) b.setAttribute("aria-pressed", w ? "true" : "false"); li.classList.toggle("busy", li.dataset.key === busy); li.classList.toggle("star", stars.get().includes(li.dataset.key)); } drawNote(); }
+   /** the last one asked for is the one they get */
+   async function choose(key) {
+     if (busy === key) return; const n = ++going; busy = key; bad = ""; mark(); const said = await Promise.resolve(pick(key, (p) => { if (n === going) for (const li of tilesOf(key)) li.style.setProperty("--p", String(Math.round(p * 100))); })).then((r) => (typeof r === "string" ? r : ""), (e) => (e && e.message) || "That one didn't work."); if (n !== going) return; busy = ""; bad = said; mark();
+   }
+   function flip(key) { if (!by.has(key)) return; const f = stars.get(); stars.set(f.includes(key) ? f.filter((k) => k !== key) : [key, ...f]); if (starred) draw(); else mark(); }
+-  function roll() { const xs = shown().filter((x) => x.key !== on() && (group || q.trim() || starred || x.group !== "squaddies")); if (!xs.length) return; const x = xs[Math.floor(Math.random() * xs.length)], li = tilesOf(x.key).at(-1); choose(x.key); if (li) li.scrollIntoView({ block: "center" }); }
++  function roll() { const xs = ours(shown()).filter((x) => !worn(x.key) && (group || q.trim() || starred || x.group !== "squaddies")); if (!xs.length) return; const x = xs[Math.floor(Math.random() * xs.length)], li = tilesOf(x.key).at(-1); choose(x.key); if (li) li.scrollIntoView({ block: "center" }); }
+ 
+   let wait = 0; box.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => { q = box.value; more.delete("found"); draw(); top(); }, 90); });
+   keys.addEventListener("keydown", (e) => {
