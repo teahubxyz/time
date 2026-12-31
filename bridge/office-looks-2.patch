@@ -1,0 +1,48 @@
+diff --git a/site/engine/README.md b/site/engine/README.md
+index a744f6b..282145d 100644
+--- a/site/engine/README.md
++++ b/site/engine/README.md
+@@ -6,7 +6,7 @@ one), `casting.js` (who sounds like what) and `voices.js` (a line's sound, and t
+ the ones for picking how somebody looks, from its `stage/`: `roster.js` and `roster.json` (everyone on the list, and fetching
+ one of them; the second is `stage/roster/roster.json` there), `picker.js` and `picker.css`, `lighten.js` (a character's file,
+ its pictures made smaller) and `fit.js` (how one goes in a room made for people). All were taken at commit
+-`cc7883114f25f9bea09468bb46c5316e2d0d9c1d`. The scene's are pure functions with no DOM: Havre's scene page imports them, and
++`e6bd6e9f8145f595fc043ec9e94e329d53e9f129`. The scene's are pure functions with no DOM: Havre's scene page imports them, and
+ so does Back office. A room plays by the same rules as a Havre scene: who speaks next (`nextSpeaker`), what each one is
+ shown (`turnMessages`), the narrator and the director, an agenda run like a standup (`agendaStep`), what each one
+ remembers (`memory.js`), and who you are in it (`youIn`, `becomes`).
+diff --git a/site/engine/picker.js b/site/engine/picker.js
+index 436c634..9904831 100644
+--- a/site/engine/picker.js
++++ b/site/engine/picker.js
+@@ -78,7 +78,7 @@ export function createPicker(root, { base, from = base, here = () => [], title =
+   let wait = 0; box.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => { q = box.value; more.delete("found"); draw(); top(); }, 90); });
+   keys.addEventListener("keydown", (e) => {
+     if (e.ctrlKey || e.metaKey || e.altKey || root.closest("[hidden]") || (e.target !== box && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))) return; const typing = e.target === box, b = e.target.closest(".pkt"), go = (x) => { if (x) { x.focus(); x.scrollIntoView({ block: "nearest" }); } };
+-    if (e.key === "Escape" && (q || (typing && !root.closest("dialog")))) { e.preventDefault(); e.stopPropagation(); if (q) { box.value = q = ""; draw(); } else box.blur(); return; } if (typing) { if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); go(list.querySelector(".pkt")); } return; }
++    if (e.key === "Escape" && (root.closest("dialog") ? q && typing : q || typing)) { e.preventDefault(); e.stopPropagation(); if (q) { box.value = q = ""; draw(); } else box.blur(); return; } if (typing) { if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); go(list.querySelector(".pkt")); } return; }
+     if (e.key === "/") { e.preventDefault(); box.focus(); box.select(); } else if (e.key === "s") flip(b ? b.parentElement.dataset.key : on()); else if (e.key === "r") roll(); else if (b && e.key.startsWith("Arrow")) {
+       const ts = [...list.querySelectorAll(".pkt")], i = ts.indexOf(b), r = b.getBoundingClientRect(); e.preventDefault(); e.stopPropagation(); if (e.key === "ArrowRight") return go(ts[i + 1]); if (e.key === "ArrowLeft") return go(ts[i - 1]); const down = e.key === "ArrowDown";
+       // up and down: whoever is nearest in the next row, whichever set that's in
+@@ -88,6 +88,8 @@ export function createPicker(root, { base, from = base, here = () => [], title =
+   const api = {
+     /** drawn again, for whoever's turn it is now */
+     draw, mark, focus: () => box.focus(),
++    /** from the start again: everyone, and nothing looked for */
++    clear() { box.value = q = group = bad = ""; starred = false; more.clear(); draw(); },
+     /** the list, fetched the first time it's wanted */
+     async load() { try { all = await R.load(from); by = new Map(all.map((x) => [x.key, x])); bad = ""; } catch (e) { bad = `Everyone else didn't load: ${e.message}`; } draw(); return all; },
+   };
+diff --git a/site/ui/looks.js b/site/ui/looks.js
+index 17b66f8..95cc324 100644
+--- a/site/ui/looks.js
++++ b/site/ui/looks.js
+@@ -34,7 +34,7 @@ export function makeLooks({ who, changed }) {
+   return {
+     /** the building has taken a picture of somebody's face */
+     faced() { if (dlg.open) picker.draw(); },
+-    open(k) { key = k; const x = who(k); $("looks-h").textContent = x ? `How ${x.name} looks` : "How you look"; if (!picker) make(); picker.draw(); if (!got) load(); if (!dlg.open) dlg.showModal(); $("looks-body").scrollTop = 0; },
++    open(k) { key = k; const x = who(k); $("looks-h").textContent = x ? `How ${x.name} looks` : "How you look"; if (!picker) make(); picker.clear(); if (!got) load(); if (!dlg.open) dlg.showModal(); $("looks-body").scrollTop = 0; },
+   };
+ }
+ 
