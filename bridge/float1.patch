@@ -1,0 +1,353 @@
+diff --git a/stage/app.js b/stage/app.js
+index 8482b87..b3485e6 100644
+--- a/stage/app.js
++++ b/stage/app.js
+@@ -8,7 +8,7 @@ import * as R from "../memory.js";
+ import * as M from "../media.js";
+ import * as ME from "../me.js";
+ import { Venice } from "../venice.js";
+-import { $, h, linkish, toast } from "../ui.js";
++import { $ as onPage, h, linkish, toast } from "../ui.js";
+ import { plotOf, split } from "./plot.js";
+ import { SAMPLE } from "./sample.js";
+ import * as L from "./live.js";
+@@ -19,8 +19,10 @@ import { speech } from "./plot.js";
+ import * as Roster from "./roster.js";
+ import { lighten } from "./lighten.js";
+ import { createPicker, pictureOf } from "./picker.js";
++import { Float } from "./float.js";
+ import { voiceFor, voiceIs, voiceName } from "../casting.js";
+ 
++let float = null; const $ = (s) => onPage(s) || (float && float.how === "window" ? float.win.document.querySelector(s) : null);   // (the stage may be in a window of its own)
+ const HOME = "https://havre.lol/stage/", K = { scenes: "havre.scenes.v1", cards: "havre.cards.v1", key: "havre.key", model: "havre.model", memory: "havre.memory.v1", stage: "havre.stage.v1" };
+ const box = (kind) => ({ get(k, d) { try { const v = window[kind].getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { window[kind].setItem(k, JSON.stringify(v)); return true; } catch { return false; } } });
+ const local = box("localStorage"), session = box("sessionStorage"), still = matchMedia("(prefers-reduced-motion: reduce)");
+@@ -87,7 +89,7 @@ async function route() {
+ const sign = (t = plot && !plot.beats.length ? "Nothing has been said in this scene yet." : "") => { $("#wait").textContent = t; };
+ /** nobody on: the set by itself, and what could go on */
+ async function empty() {
+-  closeCast(false); const t = ++token; stopLive(); held = false; quiet(); voices.skip(); cur = plot = null; ear = ""; looks = {}; person(""); cards = mine(); document.body.classList.add("nobody"); drawHear(); $("#sub").hidden = true; $("#home").href = "../"; drawHead(); drawPick(); drawPlay();
++  closeCast(false); float.close(); const t = ++token; stopLive(); held = false; quiet(); voices.skip(); cur = plot = null; ear = ""; looks = {}; person(""); cards = mine(); document.body.classList.add("nobody"); drawHear(); $("#sub").hidden = true; $("#home").href = "../"; drawHead(); drawPick(); drawPlay();
+   if (!show && !(await raise())) return; if (t !== token) return; show.empty(); sign();
+ }
+ /** put a scene on: { scene, kind: "mine" | "sample" | "shared", bodies }. push: a step of its own, so back leads to the list */
+@@ -118,7 +120,7 @@ async function wear(id, bodyId, t = token, progress = () => {}) {
+ async function raise() {
+   try {
+     const [S, B] = await Promise.all([import("./show.js"), import("./bodies.js")]); BODY = B;
+-    show = new S.Show($("#c"), { beat: onBeat, word: onWord, talk: onTalk, rest: onRest, end: onEnd, hold: waitFor, voice: (b) => { const w = kept.hear && soundOf(b); return w ? voices.speech(w.k) : null; }, clock: heardAt }); show.still = still.matches; show.speed = kept.speed; paint(); fit(); requestAnimationFrame(frame); return true;
++    show = new S.Show($("#c"), { beat: onBeat, word: onWord, talk: onTalk, rest: onRest, end: onEnd, hold: waitFor, voice: (b) => { const w = kept.hear && soundOf(b); return w ? voices.speech(w.k) : null; }, clock: heardAt }); show.still = still.matches; show.speed = kept.speed; paint(); fit(); draw(); return true;
+   } catch (e) { console.error(e); sign("This browser can't draw the stage (it needs WebGL). The script is all here, though."); return false; }
+ }
+ 
+@@ -195,14 +197,14 @@ function onEnd() { drawPlay(); say(null); if (thinking) think(thinking); }
+ // ---------- playing ----------
+ function setPlay(on) { if (on && casting()) { after = false; closeCast(false); } if (!show || !plot || !plot.beats.length) return; held = !on && !!run; if (on) { if (kept.hear) wake(); if (show.run && show.run.over && show.n >= plot.beats.length - 1 && !run) show.cue(0); show.play(); } else { show.pause(); quiet(); } drawPlay(); }
+ function jump(n, play = show && show.playing) { if (!show || !plot) return; closeCast(false); n = Math.max(0, Math.min(plot.beats.length - 1, n)); quiet(); voices.skip(); show.cue(n); show.playing = false; drawAt(n, true); if (play) setPlay(true); else say(show.run && show.run.b); }
+-function drawPlay() { const on = !!(show && (show.playing || (run && !held))); $("#play").classList.toggle("on", on); $("#play").setAttribute("aria-label", on ? "pause" : "play"); $("#play").title = on ? "pause (space)" : "play (space)"; drawHear(); }
++function drawPlay() { const on = !!(show && (show.playing || (run && !held))); if (float.how === "window") float.win.document.body.classList.toggle("going", on); if (cur) float.tell({ title: SC.titleOf(cur.scene), artist: listed(cur.scene.cast.map((m) => m.name)), playing: on }); $("#play").classList.toggle("on", on); $("#play").setAttribute("aria-label", on ? "pause" : "play"); $("#play").title = on ? "pause (space)" : "play (space)"; drawHear(); }
+ const toggle = () => setPlay(!$("#play").classList.contains("on")); $("#play").addEventListener("click", toggle); $("#prev").addEventListener("click", () => jump((show ? show.n : 0) - 1)); $("#next").addEventListener("click", () => jump((show ? show.n : 0) + 1)); $("#seek").addEventListener("input", (e) => jump(+e.target.value));
+ const SPEEDS = [1, 1.5, 2, 0.75]; function drawSpeed() { $("#speed").textContent = kept.speed + "×"; $("#speed").setAttribute("aria-label", `speed: ${kept.speed === 1 ? "normal" : kept.speed + " times"}`); }
+ $("#speed").addEventListener("click", () => { kept.speed = SPEEDS[(SPEEDS.indexOf(kept.speed) + 1) % SPEEDS.length] || 1; keep(); if (show) show.speed = kept.speed; drawSpeed(); goingOn(); });
+-addEventListener("keydown", (e) => {
++function onKey(e) {
+   if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return; if (casting()) { if (e.key === "Escape" && !e.defaultPrevented) closeCast(); return; } if (/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return; const on = e.target.closest && e.target.closest("button");
+-  if (e.key === " " && !on) { e.preventDefault(); toggle(); } else if (e.key === "ArrowLeft") { e.preventDefault(); jump((show ? show.n : 0) - 1); } else if (e.key === "ArrowRight") { e.preventDefault(); jump((show ? show.n : 0) + 1); } else if (e.key === "m") $("#sound").click(); else if (e.key === "Escape") person("");
+-});
++  if (e.key === " " && !on) { e.preventDefault(); toggle(); } else if (e.key === "ArrowLeft") { e.preventDefault(); jump((show ? show.n : 0) - 1); } else if (e.key === "ArrowRight") { e.preventDefault(); jump((show ? show.n : 0) + 1); } else if (e.key === "m") $("#sound").click(); else if (e.key === "f") $("#pop").click(); else if (e.key === "Escape") person("");
++}
+ 
+ // ---------- out loud ----------
+ // A line's sound is its own file (the short scene's), a voice note the scene already has, a voice from Venice on your key, or
+@@ -261,7 +263,7 @@ function quiet() { if (now && now.said) now.said.stop(); now = null; voices.hush
+ function goingOn() { const r = show && show.run; if (r && r.said && !r.over && show.playing) speakUp(r.b, r.t - r.talk); }
+ /** sound only starts from a press, so every one of them is a chance to */
+ function wake() { if (!kept.hear) return; voices.wake(); murmur.wake(voices.ctx || null); if (pressed && cur && (!key() || kept.from === "device")) device.wake(); }
+-for (const e of ["pointerup", "click", "keydown"]) addEventListener(e, () => { const first = !pressed; pressed = true; wake(); if (first && plot && show && show.run && audible(show.run.b)) heardNow(); }, { capture: true, passive: true });
++const onPress = () => { const first = !pressed; pressed = true; wake(); if (first && plot && show && show.run && audible(show.run.b)) heardNow(); }, listen = (w) => { for (const e of ["pointerup", "click", "keydown"]) w.addEventListener(e, onPress, { capture: true, passive: true }); w.addEventListener("keydown", onKey); }; listen(window);
+ /** it can be heard from now on: the line that was going on in silence starts over, out loud */
+ function heardNow() { if (show && plot) { prime(Math.max(0, show.n)); if (show.playing) show.again(); } drawHear(); }
+ function noVoice(e) { if (e === GONE) return; if (++failed === 1) toast("A voice didn't come: " + (e && e.message ? e.message : "no answer.")); }
+@@ -280,20 +282,24 @@ $("#hearme").addEventListener("click", () => { if (asking()) { yes(); toast("Voi
+ $("#sound").addEventListener("click", () => { if (asking()) return yes(); kept.hear = !kept.hear; keep(); if (kept.hear) { wake(); failed = 0; voices.again(); prime(show ? Math.max(0, show.n) : 0); if (show) show.again(); } else { quiet(); voices.skip(); } drawSound(); });
+ // heard and not seen: a scene goes on in a tab you've left, on a computer. On a phone that's put away it waits
+ document.addEventListener("visibilitychange", () => {
+-  clearInterval(ghost); if (!show || !show.playing || !kept.hear) return; if (!document.hidden) return goingOn(); if (!show.run || !audible(show.run.b) || !matchMedia("(pointer: fine)").matches) return quiet();
++  clearInterval(ghost); if (float.out) return; if (!show || !show.playing || !kept.hear) return; if (!document.hidden) return goingOn(); if (!show.run || !audible(show.run.b) || !matchMedia("(pointer: fine)").matches) return quiet();
+   let t = performance.now(); ghost = setInterval(() => { const n = performance.now(); for (; t < n; t += 100) show.tick(Math.min(100, n - t) / 1000); t = n; }, 200);
+ });
+ 
+ // ---------- the picture: size, theme, camera, names ----------
+ let last = 0, dpr = 1, slow = 0, lag = false, sized = "";
+-function fit() { const r = $("#box").getBoundingClientRect(), k = [Math.round(r.width), Math.round(r.height), dpr].join(); if (!show || !r.width || !r.height || k === sized) return; sized = k; const small = r.height < 330; show.size(Math.round(r.width), Math.round(r.height), dpr, { l: 0, r: 0, t: small ? 6 : 14, b: small ? 46 : 74 }); }
++function fit() { const r = $("#box").getBoundingClientRect(), px = float.how === "video" ? Math.min(dpr, 1.5) : dpr, k = [Math.round(r.width), Math.round(r.height), px].join(); if (!show || !r.width || !r.height || k === sized) return; sized = k; const small = r.height < 330, bare = float.how === "page"; show.size(Math.round(r.width), Math.round(r.height), px, { l: 0, r: 0, t: bare ? 3 : small ? 6 : 14, b: bare ? 3 : small ? 46 : 74 }); }
+ const accent = () => (window.havreAccent && window.havreAccent.get()) || null, isDark = () => { const t = document.documentElement.getAttribute("data-theme"); return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
+-function paint() { if (show) show.paint(isDark(), accent()); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = getComputedStyle(document.body).backgroundColor; }
+-new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] }); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paint); new ResizeObserver(fit).observe($("#box"));
++function paint() { if (show) show.paint(isDark(), accent()); if (float.how === "window") float.dress(); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = getComputedStyle(document.body).backgroundColor; }
++new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] }); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paint);
++let sizes = null; const watch = () => { if (sizes) sizes.disconnect(); sizes = new float.win.ResizeObserver(fit); sizes.observe($("#box")); };
+ const tags = new Map(), spot = {}; let over = "";
+-function frame(t) {
+-  requestAnimationFrame(frame); if (document.hidden) { last = 0; return; } const dt = last ? (t - last) / 1000 : 0.016; last = t; const stall = dt > 0.25;
+-  show.tick(stall ? (lag ? 0.2 : 0.03) : dt); show.draw(); lag = stall;   // one long frame is a hiccup and passes unseen; when they all are, time still has to move
++let drawing = 0;
++/** frame after frame, asked for from the window the stage is in: a page that's hidden gets none */
++function draw() { const n = ++drawing, w = float.win, next = () => { if (n !== drawing) return; w.requestAnimationFrame(next); frame(); }; w.requestAnimationFrame(next); }
++function frame() {
++  if (document.hidden && !float.out) { last = 0; return; } const t = performance.now(), dt = last ? (t - last) / 1000 : 0.016; last = t; const stall = dt > 0.25;
++  show.tick(stall ? (lag ? 0.2 : 0.03) : dt); show.draw(); float.shoot(); lag = stall;   // one long frame is a hiccup and passes unseen; when they all are, time still has to move
+   // slow here: fewer pixels rather than fewer frames
+   slow = slow * 0.95 + (dt > 0.028 ? 1 : 0) * 0.05; if (slow > 0.6 && dpr > 1) { dpr = Math.max(1, dpr - 0.35); slow = 0; fit(); }
+   const r = show.run; if (now && now.k && r) voices.place(panOf(r.b)); else if (kept.hear && !now && show.playing && r && r.said && !r.over && r.b.say && memberOf(r.b.who) && !["", "ask"].includes(sourceOf(r.b))) { const s = r.t - r.talk; murmur.say("one", r.b.speech.mouth(s), tune(pitchOf(nameNow(r.b.who)), Math.min(1, s / r.b.speech.d), /\?["”’)]*$/.test(r.b.say)), faint(r.b)); }
+@@ -328,7 +334,7 @@ function aboutBody(id) { const b = BODY && BODY.bodyOf(id), o = kept.own.find((x
+ const lately = (id) => { if (Roster.isKey(id)) kept.lately = [id, ...kept.lately.filter((k) => k !== id)].slice(0, 8); };
+ async function pickBody(id, progress) { if (who === SC.YOU && (id === SEAT || !cur.me)) { lately(id); await seatMe(id); return ""; } return dressAs(who, id, progress); }
+ function openCast(id = "", on = "") {
+-  if (!cur) return; who = id || who; if (!memberOf(who) && who !== SC.YOU && who !== SC.NARRATOR) who = (cur.scene.cast[0] || {}).id || ""; if (on) side = on; const was = casting();
++  if (!cur) return; if (float.how === "page") float.close(); who = id || who; if (!memberOf(who) && who !== SC.YOU && who !== SC.NARRATOR) who = (cur.scene.cast[0] || {}).id || ""; if (on) side = on; const was = casting();
+   if (!was) { if (show && show.playing) { setPlay(false); after = true; } quiet(); person(""); openEars(false); $("#sub").hidden = true; $("#cast").hidden = false; document.body.classList.add("casting"); $("#castbtn").setAttribute("aria-expanded", "true"); }
+   if (!picker) { picker = createPicker($("#picker"), { base: LIST, here: stock, who: () => { const m = memberOf(who); return m && who !== SC.YOU ? { ...((m.card && m.card.slim && cards.find((c) => c.id === m.card.id)) || m.card), name: m.name } : cur.me && !cur.me.oneself ? { name: cur.me.name, persona: cur.me.about } : null; }, on: wornBy, about: aboutBody, pick: pickBody, stars: { get: () => kept.stars, set: (l) => { kept.stars = l.slice(0, 200); keep(); } }, lately: () => kept.lately, add: () => $("#file").click(), drop: forget, keys: $("#cast") }); picker.load(); }
+   drawCast(); if (!was) $("#castdone").focus({ preventScroll: true });
+@@ -441,7 +447,7 @@ function take(l, later = false) {
+ }
+ /** what was said in this scene somewhere else since it was put on: in Havre, in another tab or behind the back button. Lines that were added join here, and go on if you'd seen all there was; anything else that changed, and it's put on again where you were */
+ function catchUp() {
+-  if (document.hidden || run) return; if (!cur) return drawPick(); if (cur.kind !== "mine") return; const s = mineList().find((x) => x.id === cur.scene.id); if (!s) return;
++  if ((document.hidden && !float.out) || run) return; if (!cur) return drawPick(); if (cur.kind !== "mine") return; const s = mineList().find((x) => x.id === cur.scene.id); if (!s) return;
+   const had = cur.scene.lines, who = (x) => JSON.stringify([x.cast.map((m) => [m.id, m.name]), (x.gone || []).map((m) => m.id), x.you || null, x.premise || ""]), same = who(s) === who(cur.scene) && had.every((l, i) => { const x = s.lines[i]; return x && (!x.id || x.id === l.id) && x.who === l.who && x.text === l.text; });
+   if (same && s.lines.length === had.length) return; const now = fill(SC.withIds(s)); if (!same) return open({ ...cur, scene: now }, { at: show ? Math.max(0, show.n) : 0, play: !!(show && show.playing) });
+   const seen = !!show && !show.playing && (!show.run || !!show.run.over); cur.scene.title = now.title; for (const l of now.lines.slice(had.length)) { had.push(l); if (!(l.media && l.media.quiet)) take(l); } if (seen && !still.matches) setPlay(true);
+@@ -471,9 +477,29 @@ function stopLive() { if (run) { run.abort(); run = null; held = false; think(""
+ $("#go").addEventListener("click", () => goOn(cur.scene.run || SC.RUN)); $("#stop").addEventListener("click", () => { stopLive(); drawLive(); });
+ const sayBox = $("#say"), grow = () => { sayBox.style.height = "auto"; sayBox.style.height = Math.min(120, sayBox.scrollHeight + 2) + "px"; $("#live").classList.toggle("saying", !!sayBox.value.trim()); }; sayBox.addEventListener("input", grow);
+ $("#mebtn").addEventListener("click", pickMe); sayBox.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#live").requestSubmit(); } });
+-$("#live").addEventListener("submit", (e) => { e.preventDefault(); const t = sayBox.value.trim(); if (!t || !key()) return; sayBox.value = ""; grow(); stopLive(); adopt(); const was = plot.beats.length; add(SC.yours(cur.scene, t)); if (show) { if (show.n < was - 1) jump(was, true); else { show.cut(); show.play(); drawPlay(); } } goOn(2); });
++/** your line, said now, and what they say to it. in: what it was written in */
++function speakTo(el) { const t = el.value.trim(); if (!t || !key() || !cur || !cur.scene.cast.length) return; el.value = ""; grow(); stopLive(); adopt(); const was = plot.beats.length; add(SC.yours(cur.scene, t)); if (show) { if (show.n < was - 1) jump(was, true); else { show.cut(); show.play(); drawPlay(); } } goOn(2); }
++$("#live").addEventListener("submit", (e) => { e.preventDefault(); speakTo(sayBox); });
+ addEventListener("storage", (e) => { if (e.key === K.key && cur) drawLive(); if (e.key === K.scenes) catchUp(); }); addEventListener("pageshow", (e) => { if (e.persisted) catchUp(); }); document.addEventListener("visibilitychange", catchUp);
+ 
++// ---------- small, and on top of whatever else you're doing (float.js) ----------
++/** the page's own buttons again, for the window: a press there is a press here, and they look the same */
++const twin = (id, more = "") => { const a = $(id), b = a.cloneNode(true), same = () => { for (const k of ["class", "title", "aria-label", "aria-pressed", "hidden", "disabled"]) if (a.hasAttribute(k)) b.setAttribute(k, a.getAttribute(k)); else b.removeAttribute(k); if (more) b.classList.add(more); }; same(); b.removeAttribute("id"); b.addEventListener("click", () => a.click()); new MutationObserver(same).observe(a, { attributes: true }); return b; };
++const aside = h("input", { class: "fsay", placeholder: "say something", "aria-label": "Say something to them", enterkeyhint: "send" }), bar = h("form", { class: "fbar", onsubmit: (e) => { e.preventDefault(); speakTo(aside); } }, twin("#prev", "step"), twin("#play"), twin("#next", "step"), aside, twin("#go"), twin("#stop"), twin("#sound"));
++const AWAY = { window: "The stage is in a small window, on top of everything.", video: "The stage is floating, on top of everything.", page: "" };
++float = new Float($("#box"), { pic: $("#c"), sub: $("#sub"), wait: $("#wait"), bar }, {
++  corner: kept.corner, keep: (c) => { kept.corner = c; keep(); }, area: () => { const a = $("#lines").getBoundingClientRect(); return { left: 0, right: innerWidth, top: a.top, bottom: a.bottom }; },
++  tick: frame, tap: toggle, play: (on) => { if (on !== $("#play").classList.contains("on")) setPlay(on); }, step: (n) => jump((show ? show.n : 0) + n),
++  /** closed over there, and you're not here: that's enough of it, then */
++  shut: () => setTimeout(() => { if (document.hidden && !float.how) { stopLive(); setPlay(false); } }, 500),
++  moved(how) {
++    const c = document.body.classList; c.toggle("away", !!how); c.toggle("small", how === "page"); c.toggle("filmed", how === "video"); $("#awaynote").textContent = AWAY[how] || ""; $("#awayrow").hidden = !AWAY[how]; person(""); if (how === "window") listen(float.win);
++    $("#pop").setAttribute("aria-pressed", how ? "true" : "false"); $("#pop").setAttribute("aria-label", how ? "bring the stage back" : "float the stage"); $("#pop").title = how ? "bring the stage back (f)" : "float the stage: small, and on top while you do something else (f)";
++    aside.hidden = !key() || !cur || !cur.scene.cast.length; aside.placeholder = sayBox.placeholder; $("#home").target = float.out ? "_blank" : ""; last = 0; watch(); fit(); if (show) draw(); drawPlay(); if (plot) drawAt(show ? Math.max(0, show.n) : 0, true);
++  },
++});
++watch(); addEventListener("resize", () => float.place()); for (const e of ["pointerenter", "pointerdown", "focus"]) $("#pop").addEventListener(e, () => float.ready()); $("#pop").addEventListener("click", () => (float.how ? float.close() : float.open())); $("#popback").addEventListener("click", () => float.close());
++
+ // ---------- a phone held upright: how much of it the stage gets ----------
+ {
+   const g = $("#grip"), main = $("#main"), USUAL = 38, MORE = 64; let at = 0, from = 0, y = 0, moved = 0; const put = (v) => { at = Math.max(18, Math.min(80, v)); main.style.setProperty("--stage", at.toFixed(1) + "%"); g.setAttribute("aria-valuenow", String(Math.round(at))); }, stay = () => { kept.split = Math.round(at); keep(); };
+diff --git a/stage/beat.js b/stage/beat.js
+new file mode 100644
+index 0000000..fb4788e
+--- /dev/null
++++ b/stage/beat.js
+@@ -0,0 +1,2 @@
++// stage/beat.js: a clock that keeps going when the page is hidden, for the film of the stage (float.js): a worker's timers aren't slowed down
++setInterval(() => postMessage(0), 33);
+diff --git a/stage/float.js b/stage/float.js
+new file mode 100644
+index 0000000..e9a6744
+--- /dev/null
++++ b/stage/float.js
+@@ -0,0 +1,95 @@
++// stage/float.js: the stage, small and on top, while you do something else. It goes the best way this browser has:
++//   "window"  Chrome, Edge and Firefox on a computer let a page have a small window that stays on top. The stage moves into
++//             one as it is, with a few controls, and moves back when that's closed
++//   "video"   Safari on a Mac and Chrome on Android only let videos do that, so there it's filmed, words and all
++//   "page"    anywhere else it floats over the script. (An iPhone is one of those: iOS keeps the GPU from an app that isn't in
++//             front, so out there a film of the stage would stand still)
++const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
++/** the window that can open another: this one, or the one this page is framed in, when that's Havre as well */
++const outer = () => { try { return window.top.document ? window.top : window; } catch { return window; } };
++
++/** which way it is, here */
++export function wayOf(w = outer(), nav = navigator, doc = document) {
++  if (w.documentPictureInPicture) return "window"; const apple = /iP(hone|ad|od)/.test(nav.platform) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1), V = w.HTMLVideoElement, C = w.HTMLCanvasElement;
++  return !apple && doc.pictureInPictureEnabled && V && V.prototype.requestPictureInPicture && C.prototype.captureStream ? "video" : "page";
++}
++/** where a picture of size s goes in area r, for corner c ("tl", "tr", "bl", "br") */
++export const cornerAt = (r, s, c, gap = 10) => ({ x: Math.round(c[1] === "l" ? r.left + gap : Math.max(r.left + gap, r.right - gap - s.w)), y: Math.round(c[0] === "t" ? r.top + gap : Math.max(r.top + gap, r.bottom - gap - s.h)) });
++/** the corner it's nearest to, let go at x, y */
++export const cornerBy = (r, s, x, y) => (y + s.h / 2 < (r.top + r.bottom) / 2 ? "t" : "b") + (x + s.w / 2 < (r.left + r.right) / 2 ? "l" : "r");
++
++export class Float {
++  /**
++   * box: the stage's picture with all that's laid over it. pic, sub, wait: the canvas in it, the words, and what's written when
++   * there are none. bar: controls for a window of its own. on: { moved(way): it's somewhere else now ("" is back home); tick():
++   * draw, while the page is hidden; play(on), step(n): the browser's own buttons; tap(): the small one, tapped; area(): where on
++   * the page it may float; corner, keep(c): which corner }
++   */
++  constructor(box, { pic, sub, wait, bar }, on) { Object.assign(this, { box, pic, sub, wait, bar, on, how: "", win: window, way: wayOf(), corner: on.corner || "tr" }); }
++  /** out of the page: it goes on when the page is hidden */
++  get out() { return this.how === "window" || this.how === "video"; }
++
++  /** → the way it went */
++  async open() {
++    if (this.how || this.busy) return this.how; this.busy = true;
++    try { await (this.way === "window" ? this.window() : this.way === "video" ? this.video() : this.page()); } catch (e) { console.warn("the stage couldn't leave the page:", e); this.back(); this.page(); } finally { this.busy = false; } return this.how;
++  }
++  close() { const { how, win } = this; if (how === "video" && document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); this.back(); if (how === "window") win.close(); }
++  /** home again */
++  back() {
++    const how = this.how; if (!how) return; this.how = ""; this.win = window; if (this.mark) { this.mark.replaceWith(this.box); this.mark = null; }
++    if (how === "video") { this.beat.terminate(); for (const t of this.film.getTracks()) t.stop(); this.v.remove(); this.v = null; this.session(false); } if (how === "page") { this.grab.remove(); this.box.removeAttribute("style"); } this.on.moved("");
++  }
++  /** the page's theme, in the other window too */
++  dress(d = this.win.document) { if (d === document) return; const a = document.documentElement, b = d.documentElement; b.lang = a.lang; b.style.cssText = a.style.cssText; for (const k of ["data-theme"]) if (a.hasAttribute(k)) b.setAttribute(k, a.getAttribute(k)); else b.removeAttribute(k); d.title = document.title; }
++
++  // ---------- a window of its own ----------
++  async window() {
++    const w = await outer().documentPictureInPicture.requestWindow({ width: 460, height: 300 }), d = w.document, links = [...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => Object.assign(d.createElement("link"), { rel: "stylesheet", href: l.href }));
++    const styled = Promise.all(links.map((l) => new Promise((ok) => { l.onload = l.onerror = ok; }))); this.dress(d); d.body.className = "stagepage floating"; d.head.append(...links); await Promise.race([styled, sleep(1200)]); if (w.closed) return;
++    this.how = "window"; this.win = w; this.box.replaceWith((this.mark = document.createComment("the stage"))); d.body.append(this.box, this.bar); w.addEventListener("pagehide", () => { if (this.win === w) { this.back(); this.on.shut(); } }); this.on.moved("window");
++  }
++
++  // ---------- a film of it ----------
++  /** ahead of the press: a browser only floats a video that's already going */
++  ready() {
++    if (this.way !== "video" || this.v) return; const c = (this.C = document.createElement("canvas")); c.width = 960; c.height = 540; this.x = c.getContext("2d", { alpha: false }); this.x.fillRect(0, 0, 960, 540); this.shot = 0; this.film = c.captureStream(30);
++    const v = (this.v = document.createElement("video")); v.className = "film"; v.muted = v.playsInline = v.autoplay = true; v.setAttribute("aria-hidden", "true"); v.srcObject = this.film; document.body.append(v); v.play().catch(() => {});
++  }
++  async video() {
++    this.ready(); const v = this.v; this.how = "video"; this.beat = new Worker(new URL("./beat.js", import.meta.url)); this.beat.onmessage = () => { if (document.hidden) this.on.tick(); }; this.on.moved("video");
++    for (let i = 0; i < 80 && v.readyState < 1; i++) { this.shoot(true); await sleep(25); } await v.requestPictureInPicture(); this.session(true);
++    v.addEventListener("leavepictureinpicture", () => { if (this.v === v) { this.back(); this.on.shut(); } }); for (const [e, on] of [["pause", false], ["play", true]]) v.addEventListener(e, () => { if (this.v === v && document.pictureInPictureElement === v) this.on.play(on); });
++  }
++  /** the browser's own buttons, on the picture */
++  session(on) { const m = navigator.mediaSession; if (!m) return; for (const [k, f] of [["play", () => this.on.play(true)], ["pause", () => this.on.play(false)], ["previoustrack", () => this.on.step(-1)], ["nexttrack", () => this.on.step(1)]]) try { m.setActionHandler(k, on ? f : null); } catch { /* it hasn't that one */ } if (!on) { m.metadata = null; m.playbackState = "none"; } }
++  /** what it says about it: what's on, who's in it, and whether it's going */
++  tell({ title, artist, playing }) { const m = navigator.mediaSession; if (this.how !== "video" || !m || !globalThis.MediaMetadata) return; if (this.told !== title + artist || !m.metadata) { this.told = title + artist; m.metadata = new MediaMetadata({ title, artist, album: "Havre", artwork: [{ src: new URL("og.png", import.meta.url).href, sizes: "1200x630", type: "image/png" }] }); } m.playbackState = playing ? "playing" : "paused"; }
++  /** one frame: the stage as it was just drawn, and the words over it, as the page has them */
++  shoot(now = false) {
++    const t = performance.now(); if (this.how !== "video" || (!now && t - this.shot < 30)) return; this.shot = t; const { x, C: { width: W, height: H } } = this; x.drawImage(this.pic, 0, 0, W, H);
++    const css = this.css && t - this.css.at < 1000 ? this.css : (this.css = this.look(t)), size = W / 19, line = size * 1.32, pad = size * 0.62, most = W - size * 1.4 - pad * 2, words = this.words(css, size), rows = [[]]; let w = 0;
++    for (const p of words) { if (w && w + p.w > most) { rows.push([]); w = 0; } rows.at(-1).push(p); w += p.w + p.gap; } if (!words.length) return;
++    const wide = rows.map((r) => r.reduce((n, p) => n + p.w + p.gap, 0) - r.at(-1).gap), bw = Math.max(...wide) + pad * 2, bh = rows.length * line + pad * 0.9, top = this.sub.hidden ? (H - bh) / 2 : H - bh - size * 0.45; x.fillStyle = css.paper; x.beginPath(); x.roundRect((W - bw) / 2, top, bw, bh, size * 0.6); x.fill(); x.textBaseline = "middle"; x.fillStyle = css.ink;
++    rows.forEach((r, i) => { let at = (W - wide[i]) / 2; const y = top + pad * 0.45 + line * (i + 0.53); for (const p of r) { x.globalAlpha = p.k; if (p.dot) { x.beginPath(); x.arc(at + p.w / 2, y, size * 0.17, 0, 7); x.fill(); } else { x.font = p.font; x.fillText(p.t, at, y); } at += p.w + p.gap; } }); x.globalAlpha = 1;
++  }
++  look(at) { const s = getComputedStyle(this.sub); return { at, paper: s.backgroundColor, ink: s.color, family: s.fontFamily }; }
++  /** the words under the stage, as [{ t, w: how wide, gap: after it, k: how dark, font }]; what's written over it, while there are none */
++  words({ family }, size) {
++    const { x, sub, wait } = this, out = [], put = (t, { bold = false, slant = false, k = 1 } = {}) => { x.font = `${slant ? "italic " : ""}${bold ? 650 : 500} ${size}px ${family}`; for (const w of t.split(/\s+/).filter(Boolean)) out.push({ t: w, w: x.measureText(w).width, gap: size * 0.27, k, font: x.font }); };
++    if (sub.hidden) { put(wait.textContent); return out; } const [who, say] = sub.children, told = sub.classList.contains("told"); put(who.textContent, { bold: true }); if (out.length) out.at(-1).gap = size * 0.5;
++    [...say.childNodes].forEach((n, i) => { if (n.nodeType === 3) put(n.data, { slant: told, k: told || sub.classList.contains("far") ? 0.62 : 1 }); else if (n.tagName === "I") out.push({ dot: true, w: size * 0.36, gap: size * 0.2, k: 0.25 + 0.75 * Math.max(0, Math.sin(performance.now() / 190 - i * 0.95)) }); else put(n.textContent, { slant: told || n.tagName === "EM", k: n.tagName === "EM" ? 0.62 : n.classList.contains("on") ? 1 : 0.38 }); }); return out;
++  }
++
++  // ---------- small, over the script ----------
++  page() {
++    this.how = "page"; const g = (this.grab = document.createElement("button")), s = this.box.style; g.type = "button"; g.className = "fgrab"; g.setAttribute("aria-label", "play or pause; drag to move it"); this.box.append(g); let from = null, moved = 0;
++    g.addEventListener("pointerdown", (e) => { g.setPointerCapture(e.pointerId); from = { x: e.clientX - this.at.x, y: e.clientY - this.at.y, ax: e.clientX, ay: e.clientY }; moved = 0; });
++    g.addEventListener("pointermove", (e) => { if (!from) return; moved = Math.max(moved, Math.hypot(e.clientX - from.ax, e.clientY - from.ay)); if (moved > 6) { s.transition = "none"; this.put({ x: e.clientX - from.x, y: e.clientY - from.y }); } });
++    const up = () => { if (!from) return; from = null; s.transition = ""; if (moved > 6) { this.corner = cornerBy(this.on.area(), this.size, this.at.x, this.at.y); this.on.keep(this.corner); this.place(); } }; g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up); g.addEventListener("click", () => { if (moved <= 6) this.on.tap(); moved = 0; });
++    this.on.moved("page"); this.place();
++  }
++  put(p) { this.at = p; this.box.style.transform = `translate(${p.x}px, ${p.y}px)`; }
++  /** in its corner, whatever the page's size is now */
++  place() { if (this.how !== "page") return; const r = this.on.area(), w = Math.round(clamp((r.right - r.left) * 0.46, 150, 300)); this.size = { w, h: Math.round(w / 1.5) }; this.box.style.width = w + "px"; this.box.style.height = this.size.h + "px"; this.put(cornerAt(r, this.size, this.corner)); const top = this.corner[0] === "t"; for (const [k, on] of [["--ft", top], ["--fb", !top]]) document.body.style.setProperty(k, on ? this.size.h + 20 + "px" : "0px"); }
++}
+diff --git a/stage/index.html b/stage/index.html
+index e5eea07..e7b96f5 100644
+--- a/stage/index.html
++++ b/stage/index.html
+@@ -34,7 +34,7 @@
+ <link rel="modulepreload" href="show.js">
+ <link rel="modulepreload" href="lib/three.js">
+ <script type="module" src="app.js"></script>
+-<script src="../update.js" defer data-files="./ app.js stage.css picker.css picker.js roster.js roster/roster.json lighten.js fit.js show.js plot.js set.js actor.js moves.js bodies.js live.js share.js murmur.js voices.js sample.js ../style.css ../look.css ../scene.js ../casting.js ../me.js ../card.js ../venice.js ../theme.js"></script>
++<script src="../update.js" defer data-files="./ app.js stage.css picker.css picker.js roster.js roster/roster.json lighten.js fit.js float.js beat.js show.js plot.js set.js actor.js moves.js bodies.js live.js share.js murmur.js voices.js sample.js ../style.css ../look.css ../scene.js ../casting.js ../me.js ../card.js ../venice.js ../theme.js"></script>
+ </head>
+ <body class="stagepage nobody">
+ <h1 class="vh">The stage: Havre scenes, acted out</h1>
+@@ -55,6 +55,7 @@
+       <button type="button" id="hearme" class="hearme" hidden><svg viewBox="0 0 16 16" width="19" height="19" aria-hidden="true"><path d="M2.5 6.3v3.4h2.3L8 12.5v-9L4.8 6.3zM10.3 6a2.8 2.8 0 0 1 0 4M12.1 4.3a5.2 5.2 0 0 1 0 7.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="hearsay">Hear them</span></button>
+       <div id="person" class="person" hidden></div>
+     </div>
++    <div class="awayrow" id="awayrow" hidden><p id="awaynote" role="status"></p><button type="button" class="btn slimbtn" id="popback">Bring it back</button></div>
+     <div class="deck" role="group" aria-label="Play the scene">
+       <button type="button" class="iconbtn2" id="prev" aria-label="the line before" title="the line before (←)"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M12 3.5L6.5 8l5.5 4.5zM4.5 3.5v9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+       <button type="button" class="playbtn" id="play" aria-label="play" title="play (space)"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path class="p1" d="M5.5 3.3v9.4L12.7 8z" fill="currentColor"/><path class="p2" d="M4.8 3.5H7v9H4.8zM9 3.5h2.2v9H9z" fill="currentColor"/></svg></button>
+@@ -62,7 +63,8 @@
+       <input type="range" id="seek" min="0" max="0" value="0" step="1" aria-label="which line">
+       <button type="button" class="iconbtn2 speed" id="speed" aria-label="speed: normal" title="speed">1×</button>
+       <button type="button" class="iconbtn2" id="earbtn" aria-expanded="false" aria-controls="ears" aria-label="hear it as someone" title="hear it as someone"></button>
+-      <button type="button" class="iconbtn2" id="sound" aria-pressed="false" aria-label="sound" title="sound"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2.5 6.3v3.4h2.3L8 12.5v-9L4.8 6.3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path class="p1" d="M10.5 6.2l3.4 3.6M13.9 6.2l-3.4 3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path class="p2" d="M10.3 6a2.8 2.8 0 0 1 0 4M12.1 4.3a5.2 5.2 0 0 1 0 7.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
++      <button type="button" class="iconbtn2 sounds" id="sound" aria-pressed="false" aria-label="sound" title="sound"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2.5 6.3v3.4h2.3L8 12.5v-9L4.8 6.3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path class="p1" d="M10.5 6.2l3.4 3.6M13.9 6.2l-3.4 3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path class="p2" d="M10.3 6a2.8 2.8 0 0 1 0 4M12.1 4.3a5.2 5.2 0 0 1 0 7.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
++      <button type="button" class="iconbtn2" id="pop" aria-pressed="false" aria-label="float the stage" title="float the stage: small, and on top while you do something else (f)"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M7 12.5H3a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.3" y="8.6" width="6.2" height="4.9" rx="1" fill="currentColor"/></svg></button>
+       <button type="button" class="iconbtn2" id="refit" aria-label="let the camera follow again" title="let the camera follow again" hidden><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg></button>
+     </div>
+   </section>
+diff --git a/stage/stage.css b/stage/stage.css
+index 69cc653..1fe78aa 100644
+--- a/stage/stage.css
++++ b/stage/stage.css
+@@ -60,8 +60,8 @@
+ .deck { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px 10px; padding-bottom: 6px; border-top: 1px solid var(--line); background: var(--paper); }
+ .playbtn { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+ .playbtn:hover, .playbtn:focus-visible { background: var(--accent-hover); }
+-.playbtn .p2, .playbtn.on .p1, #sound .p2, #sound[aria-pressed="true"] .p1 { display: none; }
+-.playbtn.on .p2, #sound[aria-pressed="true"] .p2 { display: inline; }
++.playbtn .p2, .playbtn.on .p1, .sounds .p2, .sounds[aria-pressed="true"] .p1 { display: none; }
++.playbtn.on .p2, .sounds[aria-pressed="true"] .p2 { display: inline; }
+ .speed { font: 600 13px var(--ui) !important; }
+ #seek { flex: 1 1 60px; width: 60px; min-width: 60px; min-height: 0; height: 32px; margin: 0 8px; padding: 0; border: 0; background: none; accent-color: var(--accent); cursor: pointer; }
+ 
+@@ -187,9 +187,44 @@ li.deaf .bub { color: var(--dim); letter-spacing: 0.25em; }
+ /* a phone on its side: only the stage (and the list, while nobody's on it) */
+ @media (min-width: 560px) and (max-height: 480px) and (orientation: landscape) {
+   .stagepage:not(.nobody) .theatre { grid-template-columns: minmax(0, 1fr); }
+-  .stagepage:not(.nobody, .casting) .script { display: none; }
++  .stagepage:not(.nobody, .casting, .away) .script { display: none; }
+   .stagepage.casting .theatre { grid-template-columns: minmax(0, 1fr) 330px; }
+   .sbar { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+   .deck { padding: 2px max(10px, env(safe-area-inset-right)) max(2px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+ }
+-@media (prefers-reduced-motion: reduce) { .ntag, .sub .w { transition: none; } .sub.dots i { animation: none; opacity: 0.6; } }
++
++/* floating (float.js): the stage is somewhere else, in a window of its own, in the browser's floating video or small over the
++   script, and the script has the page */
++.awayrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: var(--well); }
++.awayrow[hidden] { display: none; }
++.awayrow p { margin: 0; color: var(--dim); font: 14px/1.4 var(--ui); }
++.away .theatre { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
++.away .house { grid-template-rows: auto; }
++.away .deck { border-top: 0; border-bottom: 1px solid var(--line); }
++.away .script { justify-self: center; width: 100%; max-width: 760px; border-left: 0; }
++.away .grip { display: none; }
++.film { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; }
++.filmed .box { position: fixed; left: 0; top: 0; width: 640px; height: 360px; opacity: 0; pointer-events: none; z-index: -1; }
++.small .box { position: fixed; left: 0; top: 0; z-index: 4; border-radius: 16px; box-shadow: 0 0 0 1px var(--line), 0 10px 30px rgb(0 0 0 / 0.24); transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.3, 1); }
++.small .box > :not(#c, .fgrab, .wait) { display: none; }
++.small .lines { padding-top: calc(4px + var(--ft, 0px)); padding-bottom: calc(12px + var(--fb, 0px)); }      /* (nothing said is left under it) */
++.small .wait { width: max-content; padding: 4px 10px; font-size: 12.5px; }
++.fgrab { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; touch-action: none; cursor: grab; }
++.fgrab:active { cursor: grabbing; }
++.fgrab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
++/* in its own window: what you can do is under the pointer, or there when they've stopped */
++.floating { grid-template-rows: minmax(0, 1fr); }
++.fbar { position: fixed; left: 8px; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px; border-radius: 28px; background: var(--paper); box-shadow: var(--shadow), 0 0 0 1px var(--line); opacity: 0; transition: opacity 0.16s; }
++.floating:hover .fbar, .fbar:focus-within, .floating:not(.going) .fbar { opacity: 1; }
++.fbar .playbtn { width: 38px; height: 38px; }
++.fbar .btn { min-height: 38px; padding: 0 14px; }
++.fbar .btn span { display: none; }
++.fbar [hidden] { display: none; }
++.fbar .sounds { margin-left: auto; }
++.fbar:has(.fsay[hidden]) { left: 50%; right: auto; transform: translateX(-50%); }
++.fbar:not(:has(.fsay[hidden])) .step { display: none; }
++.fsay { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 19px; background: var(--paper); color: var(--ink); font: 15px/1.3 var(--ui); }
++.floating .sub { bottom: 10px; transition: bottom 0.16s; }
++.floating:hover .sub, .floating:not(.going) .sub, .floating:has(.fbar:focus-within) .sub { bottom: 66px; }
++@media (max-width: 330px) { .fbar .btn { display: none; } }
++@media (prefers-reduced-motion: reduce) { .small .box, .fbar, .floating .sub { transition: none; } .ntag, .sub .w { transition: none; } .sub.dots i { animation: none; opacity: 0.6; } }
