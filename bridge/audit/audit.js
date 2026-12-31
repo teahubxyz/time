@@ -1,4 +1,4 @@
-import * as T from "./lib/three.js"; import { Actor } from "./actor.js"; import { readMoves } from "./moves.js"; import { dress, measure } from "./bodies.js";
+import * as T from "./lib/three.js"; import { Actor } from "./actor.js"; import { readMoves } from "./moves.js"; import { dress, measure, fit } from "./bodies.js"; import { lighten } from "./lighten.js";
 const c = document.getElementById("c"), R = new T.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(1); R.setClearAlpha(0); R.outputColorSpace = T.SRGBColorSpace;
 const M = readMoves(await (await fetch("moves.bin")).arrayBuffer()), S = new T.Scene(); S.add(new T.AmbientLight(0xffffff, 1.6)); const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(1, 4, 3); S.add(sun);
 const errors = []; addEventListener("error", (e) => errors.push(String(e.message))); addEventListener("unhandledrejection", (e) => errors.push(String(e.reason)));
@@ -15,11 +15,11 @@ function shoot(A, w, h, mode) {
   R.render(S, cam); return c.toDataURL("image/webp", 0.92);
 }
 window.audit = async (url, rule = {}) => {
-  errors.length = 0; const t0 = performance.now(), buf = await (await fetch(url)).arrayBuffer(), vrm = await dress(buf), t1 = performance.now(), m = measure(vrm), t2 = performance.now(), out = { bytes: buf.byteLength, open: Math.round(t1 - t0), look: Math.round(t2 - t1), ...m };
+  errors.length = 0; let buf = await (await fetch(url)).arrayBuffer(); const was = buf.byteLength, tl = performance.now(); if (rule.light) buf = await lighten(buf, rule.light); const t0 = performance.now(), vrm = await dress(buf), t1 = performance.now(), m = measure(vrm), t2 = performance.now(), out = { bytes: was, light: buf.byteLength, lighten: Math.round(t0 - tl), open: Math.round(t1 - t0), look: Math.round(t2 - t1), ...m };
   let tris = 0, meshes = 0; const tex = new Map(), mats = {}; vrm.scene.traverse((o) => { if (!o.isMesh) return; meshes++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; for (const mt of [].concat(o.material)) { mats[mt.type] = (mats[mt.type] || 0) + 1; for (const t of texturesOf(mt)) if (t.image) tex.set(t.source.uuid, [t.image.width, t.image.height]); } });
   Object.assign(out, { tris: Math.round(tris), meshes, mats, tex: [...tex.values()], version: vrm.meta && vrm.meta.metaVersion, license: vrm.meta && (vrm.meta.licenseName || vrm.meta.licenseUrl), author: vrm.meta && (vrm.meta.author || (vrm.meta.authors || [])[0]), title: vrm.meta && (vrm.meta.title || vrm.meta.name), faces: vrm.expressionManager ? Object.keys(vrm.expressionManager.expressionMap) : [], bones: ["spine", "chest", "neck", "leftShoulder", "leftHand", "leftToes", "leftEye", "leftIndexProximal"].filter((b) => vrm.humanoid.getRawBoneNode(b)) });
-  const tune = { size: rule.size ?? 1, spread: rule.spread ?? Math.max(0, Math.min(0.9, m.hang - 0.12)) }, A = new Actor(vrm, M, tune, 7); A.id = "t"; S.add(A.root); A.root.visible = true; A.place({ x: 0, z: 0, h: 0 }); for (let i = 0; i < 45; i++) { A.update(1 / 30); A.root.updateMatrixWorld(true); A.eyes(new T.Vector3()); }
-  out.spread = tune.spread; out.crown = A.crown; out.headY = A.headY; out.figure = shoot(A, 480, 600, "figure"); out.face = shoot(A, 288, 288, "face");
+  const tune = fit(vrm), A = new Actor(vrm, M, tune, 7); A.id = "t"; S.add(A.root); A.root.visible = true; A.place({ x: 0, z: 0, h: 0 }); for (let i = 0; i < 45; i++) { A.update(1 / 30); A.root.updateMatrixWorld(true); A.eyes(new T.Vector3()); }
+  Object.assign(out, tune); out.crown = A.crown; out.headY = A.headY; out.figure = shoot(A, 480, 600, "figure"); out.face = shoot(A, 288, 288, "face");
   // sat on something, from the side: do they come down on it?
   A.place({ x: 0, z: 0, h: 0.7 }, "sat", { h: 0.7, y: 0.45 }); for (let i = 0; i < 20; i++) { A.update(1 / 30); A.root.updateMatrixWorld(true); A.eyes(new T.Vector3()); } out.sat = shoot(A, 240, 300, "figure"); out.lifted = A.lifted;
   A.dispose(T.VRMUtils); R.renderLists.dispose(); out.errors = [...errors]; return out;

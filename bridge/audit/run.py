@@ -17,7 +17,7 @@ with sync_playwright() as p:
     for k, n in enumerate(names):
         if n in res and not only: continue
         try:
-            r = g.evaluate('async (u) => { try { return await audit(u); } catch (e) { return { failed: String(e && e.message || e) }; } }', f'/vrm/{n}.vrm')
+            r = g.evaluate('async (u) => { try { return await audit(u, ' + os.environ.get('RULE','{}') + '); } catch (e) { return { failed: String(e && e.message || e) }; } }', f'/vrm/{n}.vrm')
             for w in ('figure', 'face', 'sat'):
                 if r.get(w): open(f'{out}/{n}.{w}.webp', 'wb').write(base64.b64decode(r.pop(w).split(',')[1]))
         except Exception as e: r = {'failed': 'page: ' + str(e)[:200]}; b.close(); b, g = start()

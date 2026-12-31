@@ -34,6 +34,14 @@ export async function load(id, base = new URL("./", import.meta.url).href) {
 
 // ---------- a body nobody has tried on before ----------
 const cl = (v, a, b) => Math.min(b, Math.max(a, v)), part = (a, k) => (a.length ? a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * k))] : 0);
+/**
+ * how it goes on the stage: { size, spread }. The room is made for people: someone very tall or very small is brought to a
+ * height it has room for, someone very wide to a width, and arms that would hang inside a wide body are held out of it
+ */
+export function fit(vrm) {
+  const { height: h, wide, hang } = measure(vrm); if (!(h > 0.05)) return {}; let size = h > 2.05 ? 2.05 / h : h < 1.15 ? 1.15 / h : 1; if (wide * size > 1.35) size = Math.max(1.35 / wide, 0.8 / h);
+  return { size, spread: cl((hang - 0.16) * 0.9, 0, 0.5) };
+}
 /** its shape as it stands, in meters: { height, wide (its trunk, ears and wings left out), hang (how far out an arm has to go to clear the trunk, in radians) } */
 export function measure(vrm) {
   const H = vrm.humanoid, v = new T.Vector3(), at = (b) => { const n = H.getRawBoneNode(b); return n ? n.getWorldPosition(new T.Vector3()) : null; }, arms = new Set(), trunk = [], xs = [], out = []; let top = 0, low = Infinity; vrm.scene.updateMatrixWorld(true);
@@ -46,6 +54,6 @@ export function measure(vrm) {
     }
   });
   const sh = at("leftUpperArm") || v.set(0.15, top * 0.75, 0).clone(), el = at("leftLowerArm") || sh, hand = at("leftHand") || el, arm = sh.distanceTo(el) + el.distanceTo(hand) + 0.1 * top, hips = at("hips") || v.set(0, top / 2, 0).clone(), x0 = Math.abs(sh.x);
-  for (const [x, y, z] of trunk) { if (Math.abs(z - sh.z) < 0.13 * top && y < sh.y - 0.12 * arm && y > sh.y - arm) out.push(Math.atan2(x - x0 + 0.03 * top, sh.y - y)); if (y > hips.y * 0.8 && y < sh.y && Math.abs(z) < 0.2 * top) xs.push(x); }
-  return { height: top, low, wide: part(xs, 0.95) * 2, hang: part(out, 0.96), shoulder: [x0, sh.y], arm, hips: hips.y };
+  for (const [x, y, z] of trunk) { if (Math.abs(z - sh.z) < 0.13 * top && y < sh.y - 0.25 * arm && y > sh.y - arm) out.push(Math.atan2(x - x0 + 0.03 * top, sh.y - y)); if (y > hips.y * 0.8 && y < sh.y && Math.abs(z) < 0.2 * top) xs.push(x); }
+  return { height: top, low, wide: part(xs, 0.95) * 2, hang: part(out, 0.92), shoulder: [x0, sh.y], arm, hips: hips.y };
 }
