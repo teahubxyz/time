@@ -1,0 +1,491 @@
+diff --git a/stage/app.js b/stage/app.js
+index b16daff..7bc7e01 100644
+--- a/stage/app.js
++++ b/stage/app.js
+@@ -28,7 +28,7 @@ const kept = { bodies: {}, wants: {}, voices: {}, own: [], speed: 1, hear: true,
+ const mine = () => (local.get(K.cards, []) || []).map((c) => { try { return C.normalizeCard(c); } catch { return null; } }).filter(Boolean);
+ 
+ let cur = null, plot = null, show = null, BODY = null, ear = "", cards = mine(), looks = {}, run = null, models = null, token = 0, held = false;   // held: you paused while they were going on live
+-const murmur = new Murmur(), voices = new Voices({ woke: () => heardNow(), trouble: (e) => noVoice(e) });
++const murmur = new Murmur(), voices = new Voices({ woke: () => heardNow(), slept: () => drawPlay(), trouble: (e) => noVoice(e) });
+ 
+ // ---------- the scene ----------
+ /** a scene from Havre's store, with the cards it keeps slim filled back in from your characters */
+@@ -80,34 +80,37 @@ async function route() {
+   const id = new URLSearchParams(location.search).get("s"), own = id && mineList().find((x) => x.id === id); if (id === SHORT) return open(short()); if (own) return open({ scene: fill(SC.withIds(own)), kind: "mine" });
+   if (id) { toast("That scene isn't in this browser."); history.replaceState(null, "", location.pathname); } return empty();
+ }
++/** what's written over the stage: that nothing's been said yet, for as long as that's so */
++const sign = (t = plot && !plot.beats.length ? "Nothing has been said in this scene yet." : "") => { $("#wait").textContent = t; };
+ /** nobody on: the set by itself, and what could go on */
+ async function empty() {
+   const t = ++token; stopLive(); held = false; quiet(); voices.skip(); cur = plot = null; ear = ""; looks = {}; person(""); cards = mine(); document.body.classList.add("nobody"); drawHear(); $("#sub").hidden = true; $("#home").href = "../"; drawHead(); drawPick(); drawPlay();
+-  if (!show && !(await raise())) return; if (t !== token) return; show.empty(); $("#wait").textContent = "";
++  if (!show && !(await raise())) return; if (t !== token) return; show.empty(); sign();
+ }
+ /** put a scene on: { scene, kind: "mine" | "sample" | "shared", bodies }. push: a step of its own, so back leads to the list */
+ async function open(next, { at = 0, play = !still.matches, push = false } = {}) {
+   const t = ++token; stopLive(); held = false; cur = next; ear = ""; looks = {}; person(""); for (const el of tags.values()) el.remove(); tags.clear(); cards = mine(); quiet(); voices.skip(); hows.clear(); locals = null; failed = 0; if (kept.hear) wake(); document.body.classList.remove("nobody"); $("#home").href = cur.kind === "mine" ? "../?scene=" + encodeURIComponent(cur.scene.id) : "../";
+-  cur.me = meIn(cur); plot = plotOf(cur.scene, {}, cur.me); at = Math.min(at, Math.max(0, plot.beats.length - 1)); drawHead(); drawEars(); drawLines(); const n = plot.beats.length; $("#seek").max = String(Math.max(0, n - 1)); drawAt(at); drawLive(); drawSound(); prime(at);
++  cur.me = meIn(cur); plot = plotOf(cur.scene, {}, cur.me); at = Math.min(at, Math.max(0, plot.beats.length - 1)); drawHead(); drawEars(); drawLines(); $("#seek").max = String(Math.max(0, plot.beats.length - 1)); drawAt(at); drawLive(); drawSound(); prime(at);
+   history[push ? "pushState" : "replaceState"](null, "", cur.kind === "shared" ? location.pathname + location.hash : "?s=" + (cur.kind === "mine" ? encodeURIComponent(cur.scene.id) : SHORT));
+   if (!show && !(await raise())) return; if (t !== token) return;
+   show.pause(); show.clear(); show.ear = ""; show.use(plot); show.cue(at); show.playing = false; drawPlay(); say(null); looks = dressers();
+-  const all = everyone(); let done = 0; const tell = () => { $("#wait").textContent = done < all.length ? `setting the stage… ${done} of ${all.length}` : ""; }; tell();
++  const all = everyone(); let done = 0; const tell = () => sign(done < all.length ? `setting the stage… ${done} of ${all.length}` : ""); tell();
+   await Promise.all(all.map(async (m) => { await wear(m.id, looks[m.id], t); done++; if (t === token) tell(); })); if (t !== token) return;
+-  $("#wait").textContent = n ? "" : "Nothing has been said in this scene yet."; drawEars(); drawLines(); show.cue(at); drawAt(at); if (play && n) setPlay(true);
++  // (they may have started talking, or you went to another line, while the bodies were coming)
++  at = Math.max(0, show.n); sign(); drawEars(); drawLines(); if (run && show.run && show.run.over) show.rest(at); else show.cue(at); drawAt(at); if ((play || run) && plot.beats.length) setPlay(true);
+ }
+ /** put a body on someone; one that won't load leaves its reason, and a spare */
+ async function wear(id, bodyId, t = token) {
+   try { const vrm = await (BODY.bodyOf(bodyId) ? BODY.load(bodyId) : BODY.dress(await ownFile(bodyId))); if (t !== token) return; await show.cast(id, vrm, (BODY.bodyOf(bodyId) || {}).tune); }
+   catch (e) { if (t !== token) return; toast(`${first(nameNow(id))}: ${e.message || "that body didn't load."}`); if (bodyId !== "two-tails") { looks[id] = "two-tails"; await wear(id, "two-tails", t); } return; }
+-  const A = show.actors.get(id); if (A && show.run && show.run.b.n === show.n && !show.playing) { const n = show.n; show.cue(n); show.playing = false; }
++  const A = show.actors.get(id); if (A && show.run && show.run.b.n === show.n && !show.playing) { const n = show.n; if (show.run.over) show.rest(n); else show.cue(n); show.playing = false; }
+ }
+ /** the stage itself, once: it's most of a megabyte, so the script shows first */
+ async function raise() {
+   try {
+     const [S, B] = await Promise.all([import("./show.js"), import("./bodies.js")]); BODY = B;
+     show = new S.Show($("#c"), { beat: onBeat, word: onWord, talk: onTalk, rest: onRest, end: onEnd, hold: waitFor, voice: (b) => { const w = kept.hear && soundOf(b); return w ? voices.speech(w.k) : null; }, clock: heardAt }); show.still = still.matches; show.speed = kept.speed; paint(); fit(); requestAnimationFrame(frame); return true;
+-  } catch (e) { console.error(e); $("#wait").textContent = "This browser can't draw the stage (it needs WebGL). The script is all here, though."; return false; }
++  } catch (e) { console.error(e); sign("This browser can't draw the stage (it needs WebGL). The script is all here, though."); return false; }
+ }
+ 
+ // ---------- drawing the script ----------
+@@ -124,13 +127,18 @@ function mugOf(m, body) {
+ }
+ function drawHead() {
+   $("#which").disabled = !cur; if (!cur) { $("#title").textContent = "The stage"; $("#kind").textContent = "nobody's on yet"; document.title = "The stage · Havre"; return; }
+-  $("#title").textContent = SC.titleOf(cur.scene); $("#kind").textContent = cur.kind === "sample" ? "a short one to try" : cur.kind === "shared" ? "shared with you" : `${plot.beats.length} line${plot.beats.length === 1 ? "" : "s"}, from your Havre`; document.title = `${SC.titleOf(cur.scene)} · The stage · Havre`;
++  $("#title").textContent = SC.titleOf(cur.scene); $("#kind").textContent = cur.kind === "sample" ? "a short one to try" : cur.kind === "shared" ? "shared with you" : `${plot.beats.length} line${plot.beats.length === 1 ? "" : "s"}${key() && sceneCost(cur.scene) > 0 ? ` · ${A.usd(sceneCost(cur.scene))}` : ", from your Havre"}`; document.title = `${SC.titleOf(cur.scene)} · The stage · Havre`;
+ }
+ function drawEars() {
+   const chip = (id, label, extra) => h("button", { type: "button", class: "ear" + (id ? "" : " all"), "aria-pressed": ear === id ? "true" : "false", onclick: () => hearAs(ear === id ? "" : id) }, extra, label);
+   $("#ears").replaceChildren(h("span", { class: "lbl", text: "hear it as" }), chip("", "everyone"), ...cur.scene.cast.map((m) => chip(m.id, m.name, face(m))), cur.me ? chip(SC.YOU, cur.kind === "shared" ? cur.me.name : cur.me.oneself ? "you" : `${cur.me.name} (you)`, face(cur.me)) : "");
++  const m = ear && memberOf(ear), say = m ? `hearing it as ${m.oneself && cur.kind !== "shared" ? "you" : m.name}` : "hear it as someone"; $("#earbtn").replaceChildren(m ? face(m) : EAR.cloneNode(true)); $("#earbtn").setAttribute("aria-label", say); $("#earbtn").title = say;
+ }
+-function hearAs(id) { ear = id; if (show) { show.ear = id; if (show.run) show.frame(show.pick(show.run.b, () => 0.5)); goingOn(); } drawEars(); drawLines(); drawAt(show ? Math.max(0, show.n) : 0, true); if (show && show.run) say(show.run.b); person(""); }
++/** on a phone, who to hear it as is behind a button */
++const EAR = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M4.2 6.4a3.9 3.9 0 1 1 7.8 0c0 2.9-2.5 3.2-2.5 5.4a2 2 0 0 1-3.8.8M6.3 6.6a1.8 1.8 0 1 1 3.5.4c-.3 1-1.5 1.1-1.5 2.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>', "image/svg+xml").documentElement;
++function openEars(on) { document.body.classList.toggle("earing", on); $("#earbtn").setAttribute("aria-expanded", on ? "true" : "false"); }
++$("#earbtn").addEventListener("click", () => openEars(!document.body.classList.contains("earing"))); addEventListener("pointerdown", (e) => { if (!e.target.closest("#ears, #earbtn")) openEars(false); });
++function hearAs(id) { ear = id; openEars(false); if (show) { show.ear = id; if (show.run) show.frame(show.pick(show.run.b, () => 0.5)); goingOn(); } drawEars(); drawLines(); drawAt(show ? Math.max(0, show.n) : 0, true); if (show && show.run) say(show.run.b); person(""); }
+ const listed = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a.at(-1));
+ function lineEl(b, i) {
+   const m = memberOf(b.who), l = cur.scene.lines.find((x) => x.id === b.id) || {}, deaf = !!ear && !b.heard.includes(ear), told = b.who === SC.NARRATOR || l.cast;
+@@ -153,10 +161,14 @@ function drawAt(n, now = false) {
+ let chunks = [], shown = -1;
+ /** the words under the stage, a breath at a time */
+ function say(b) {
+-  const el = $("#sub"); if (!b || (!b.say && !b.aside)) { el.hidden = true; return; } const deaf = !!ear && !b.heard.includes(ear), m = memberOf(b.who); el.hidden = false; el.className = "sub" + (deaf ? " far" : !m && b.who !== SC.YOU ? " told" : ""); $("#sub-who").textContent = deaf || (!m && b.who !== SC.YOU) ? "" : first(b.who === SC.YOU ? sayer(b) : nameNow(b.who)); shown = -1;
++  const el = $("#sub"); if (!b || (!b.say && !b.aside)) { el.hidden = true; el.className = "sub"; return; } const deaf = !!ear && !b.heard.includes(ear), m = memberOf(b.who); el.hidden = false; el.className = "sub" + (deaf ? " far" : !m && b.who !== SC.YOU ? " told" : ""); $("#sub-who").textContent = deaf || (!m && b.who !== SC.YOU) ? "" : first(b.who === SC.YOU ? sayer(b) : nameNow(b.who)); shown = -1;
+   if (deaf) { $("#sub-say").textContent = "· · ·"; if (!b.say) el.hidden = true; return; } if (!b.say) { $("#sub-say").replaceChildren(h("em", { text: b.aside })); return; }
+   chunks = []; let c = [], len = 0; b.speech.words.forEach((w, i) => { c.push(i); len += w.w.length + 1; if ((len > 28 && /[.!?…]["”’)]*$/.test(w.w)) || (len > 44 && /[,;:—]["”’)]*$/.test(w.w)) || len > 58) { chunks.push(c); c = []; len = 0; } }); if (c.length) { if (chunks.length && len < 18) chunks.at(-1).push(...c); else chunks.push(c); } words(b, -1);
+ }
++/** nobody's talking, and someone's about to: their name, and dots */
++function dots(id, s = 1) { const el = $("#sub"), name = id === SC.NARRATOR ? "" : first(nameNow(id)); if (s < 0.5 || (!el.hidden && el.className === "sub dots" && $("#sub-who").textContent === name)) return true; el.className = "sub dots"; $("#sub-who").textContent = name; $("#sub-say").replaceChildren(h("i"), h("i"), h("i")); el.hidden = false; return true; }
++let thinking = "";      // whose line is being written, when they're going on live
++function think(id) { thinking = id; const el = $("#sub"); if (!id) { if (el.classList.contains("dots")) say(null); } else if (!show || !show.run || show.run.over) { dots(id); if (show) show.ponder(id); } }
+ function words(b, i) {
+   if ((ear && !b.heard.includes(ear)) || !b.say) return; let k = chunks.findIndex((c) => c.includes(Math.max(0, i))); if (k < 0) k = 0;
+   if (k !== shown) { shown = k; $("#sub-say").replaceChildren(...(chunks[k] || []).flatMap((j) => [h("span", { class: "w", "data-w": String(j), text: b.speech.words[j].w }), " "])); } for (const s of $("#sub-say").querySelectorAll(".w")) s.classList.toggle("on", +s.dataset.w <= i || still.matches);
+@@ -166,7 +178,7 @@ function onBeat(b) { reveal(b.n); drawAt(b.n); say(b.say || !b.aside ? null : b)
+ function onTalk(b, at) { if (at < 0.05) say(b); speakUp(b, at); }
+ function onWord(b, i) { words(b, i); }
+ function onRest() { quiet(); }
+-function onEnd() { drawPlay(); $("#sub").hidden = true; }
++function onEnd() { drawPlay(); say(null); if (thinking) think(thinking); }
+ 
+ // ---------- playing ----------
+ function setPlay(on) { if (!show || !plot || !plot.beats.length) return; held = !on && !!run; if (on) { if (kept.hear) wake(); if (show.run && show.run.over && show.n >= plot.beats.length - 1 && !run) show.cue(0); show.play(); } else { show.pause(); quiet(); } drawPlay(); }
+@@ -196,7 +208,7 @@ function sourceOf(b) {
+   const n = lineOf(b.id).voice; if (n && n.id && (!wanted(m) || wanted(m) === n.voice) && voices.state("note:" + n.id) !== "none") return "note"; return key() && !["device", "hum"].includes(kept.from) ? (kept.from === "venice" ? "venice" : "ask") : kept.from !== "hum" && localVoices().length ? "device" : "hum";
+ }
+ /** Venice's voice models, asked for once */
+-const voiceModels = () => (listing = listing || new Venice("").mediaModels("tts").then((l) => { list = l; hows.clear(); drawHear(); if ($("#castdlg").open) drawVoice(); if (show) prime(Math.max(0, show.n)); }, () => { listing = null; list = list || []; }));
++const voiceModels = () => (listing = listing || new Venice("").mediaModels("tts").then((l) => { list = l; hows.clear(); drawHear(); if ($("#castdlg").open) drawVoice(); if (show) prime(Math.max(0, show.n)); }, () => { listing = null; list = list || []; noVoice(new Error("Venice's list of them didn't load.")); setTimeout(() => { if (list && !list.length) { list = null; hows.clear(); } }, 12000); }));
+ /** how someone sounds on Venice: { model, voice, speed, mood, vm }, or null while its list is on the way */
+ function howOf(id) {
+   if (hows.has(id)) return hows.get(id); if (!list) { voiceModels(); return null; } const m = personOf(id), sp = m ? speechOf(m) : {}, vm = m && A.chosen(list, sp.model, "voice"), how = vm ? { model: vm.id, vm, speed: sp.speed || 1, mood: sp.mood || "", voice: voiceFor(cur.scene, m, vm.voices, wanted(m), wanted) } : null; hows.set(id, how); return how;
+@@ -212,14 +224,18 @@ function soundOf(b) {
+   if (s === "note") { const { id } = lineOf(b.id).voice; return { k: "note:" + id, keep: false, make: () => M.get(id).then((b) => b || Promise.reject(GONE)) }; } const how = s === "venice" ? howOf(b.who) : null, w = how ? A.speakable(b.say) : ""; return /[\p{L}\d]/u.test(w) ? { k: keyFor(w, how), keep: true, make: failed < 3 ? buy(how, w) : () => Promise.reject(new Error("no answer.")) } : null;      // (after three that didn't come, only the ones made before)
+ }
+ /** one line from Venice, and what it cost, on the scene it's for */
+-const buy = (how, words) => { const s = cur.scene, yours = cur.kind === "mine"; return async () => { const blob = await new Venice(key()).speak({ model: how.model, voice: how.voice, input: words, speed: how.speed, mood: how.mood }); if (yours) spend(s, A.voicePrice(how.vm, words.length)); failed = 0; return blob; }; };
++const buy = (how, words) => { const s = cur.scene, yours = cur.kind === "mine"; return async (signal) => { const blob = await new Venice(key()).speak({ model: how.model, voice: how.voice, input: words, speed: how.speed, mood: how.mood, signal }); if (yours) spend(s, A.voicePrice(how.vm, words.length)); failed = 0; return blob; }; };
+ function spend(s, usd) { if (!(usd > 0)) return; const sum = (x) => Math.round(((x.extra || 0) + usd) * 1e7) / 1e7, all = local.get(K.scenes, []) || [], x = all.find((y) => y && y.id === s.id); s.extra = sum(s); if (x) { x.extra = sum(x); local.set(K.scenes, all); } if (cur && cur.scene === s) drawLive(); }
+ const sceneCost = (s) => (s.extra || 0) + s.lines.reduce((n, l) => n + (l.cost || 0) + ((l.media && l.media.price) || 0) + ((l.voice && l.voice.price) || 0), 0);
+ const ask = (b) => { const w = soundOf(b); if (w) voices.load(w.k, b.say, w.make, w); };
+ /** the next few lines' sounds, on the way before they're needed (from Venice, only once they can be heard) */
+ function prime(n) { if (kept.hear && plot) for (const b of plot.beats.slice(n, n + 4)) if (voices.awake || sourceOf(b) !== "venice") ask(b); }
+-/** the stage asks whether to wait with a line: while its sound is on the way, for a while */
+-function waitFor(b, s) { if (!kept.hear || !voices.awake || s > 9) return false; if (sourceOf(b) === "venice" && !list) { voiceModels(); return true; } const w = soundOf(b); if (!w) return false; if (!voices.state(w.k)) ask(b); return voices.state(w.k) === "coming"; }
++/** the stage asks whether to wait with a line: while its sound is on the way, for a while (after a wait that was for nothing, not so long) */
++let patience = 6;
++function waitFor(b, s) {
++  if (!kept.hear || !voices.awake) return false; if (s > patience) { patience = 2; return false; } if (sourceOf(b) === "venice" && !list) { voiceModels(); return dots(b.who, s); }
++  const w = soundOf(b); if (!w) return false; if (!voices.state(w.k)) ask(b); const at = voices.state(w.k); if (at === "ready") patience = 6; return at === "coming" && dots(b.who, s);
++}
+ const audible = (b) => (b && sourceOf(b) === "device" ? pressed : voices.awake), panOf = (b) => { const p = b.who !== SC.NARRATOR && show.over(b.who, spot); return p ? (p.x / show.w - 0.5) * 1.1 : 0; }, faint = (b) => !!ear && !b.heard.includes(ear);
+ /** say it, from `at` seconds in */
+ function speakUp(b, at = 0) {
+@@ -242,9 +258,12 @@ function yes() { kept.hear = true; kept.from = "venice"; keep(); wake(); failed
+ const asking = () => !!(kept.hear && plot && plot.beats.some((b) => sourceOf(b) === "ask")), cents = (n) => (n < 0.01 ? "under 1¢" : "about " + A.usd(n));
+ /** what all of this scene's lines would come to, said by Venice; null while that isn't known */
+ function wouldCost() { let n = 0; for (const b of plot.beats) if (["ask", "venice"].includes(sourceOf(b))) { const how = howOf(b.who), p = how && A.voicePrice(how.vm, A.speakable(b.say).length); if (p == null) return null; n += p; } return n; }
+-function drawSound() { const on = kept.hear && !asking(); $("#sound").setAttribute("aria-pressed", on ? "true" : "false"); $("#sound").title = on ? "sound on: tap to mute (m)" : "sound off: tap to hear them (m)"; $("#sound").setAttribute("aria-label", on ? "sound is on" : "sound is off"); drawHear(); }
++const drawSound = () => drawHear();
+ /** over the stage, when there's something to hear and it isn't heard: what it takes */
+-function drawHear() { const a = asking(), p = a ? wouldCost() : null, dull = !a && kept.hear && !!plot && !!show && show.playing && !!show.run && !audible(show.run.b); $("#hearme").hidden = !(a || dull); $("#hearsay").textContent = a ? "Hear them" + (p ? " · " + cents(p) : "") : "Tap for sound"; $("#hearme").title = a ? "voices from Venice, on your key; each line is paid for once" : ""; }
++function drawHear() {
++  const a = asking(), on = kept.hear && !a; $("#sound").setAttribute("aria-pressed", on ? "true" : "false"); $("#sound").title = on ? "sound on: tap to mute (m)" : "sound off: tap to hear them (m)"; $("#sound").setAttribute("aria-label", on ? "sound is on" : "sound is off");
++  const p = a ? wouldCost() : null, dull = !a && kept.hear && !!plot && !!show && show.playing && !!show.run && !audible(show.run.b); $("#hearme").hidden = !(a || dull); $("#hearsay").textContent = a ? "Hear them" + (p ? " · " + cents(p) : "") : "Tap for sound"; $("#hearme").title = a ? "voices from Venice, on your key; each line is paid for once" : "";
++}
+ $("#hearme").addEventListener("click", () => { if (asking()) { yes(); toast("Voices from Venice, on your key. Each line is paid for once; who sounds like what is under Cast."); } });
+ $("#sound").addEventListener("click", () => { if (asking()) return yes(); kept.hear = !kept.hear; keep(); if (kept.hear) { wake(); failed = 0; voices.again(); prime(show ? Math.max(0, show.n) : 0); if (show) show.again(); } else { quiet(); voices.skip(); } drawSound(); });
+ // heard and not seen: a scene goes on in a tab you've left, on a computer. On a phone that's put away it waits
+@@ -384,32 +403,54 @@ function adopt() {
+ /** one more line: into the scene as Havre keeps it (added to what's stored, whatever else changed there), the script, and the plot */
+ function add(l) {
+   const list = local.get(K.scenes, []) || [], s = list.find((x) => x && x.id === cur.scene.id); cur.scene.lines.push(l); if (s) { s.lines.push(l); s.at = Date.now(); if (!local.set(K.scenes, [s, ...list.filter((x) => x !== s)])) toast("This browser won't hold more: delete an old scene in Havre to make room."); }
+-  // (a live line stays out of the script until it's said)
+-  const b = plot.add(l), li = lineEl(b, b.n); if (show && run && l.who !== SC.YOU) li.classList.add("later"); $("#lines").append(li); $("#seek").max = String(plot.beats.length - 1); drawHead(); drawLive(); if (show) prime(Math.max(0, show.n)); return b;
++  return take(l, !!run && l.who !== SC.YOU);
++}
++/** a line joins the plot and the script. later: a live one stays out of the script until it's said */
++function take(l, later = false) {
++  const b = plot.add(l), li = lineEl(b, b.n); if (show && later) li.classList.add("later"); $("#lines").append(li); $("#seek").max = String(plot.beats.length - 1); sign(); drawHead(); drawLive(); if (show) prime(Math.max(0, show.n)); if (later) setTimeout(() => li.classList.remove("later"), 12000); return b;
++}
++/** what was said in this scene somewhere else since it was put on: in Havre, in another tab or behind the back button. Lines that were added join here, and go on if you'd seen all there was; anything else that changed, and it's put on again where you were */
++function catchUp() {
++  if (document.hidden || run) return; if (!cur) return drawPick(); if (cur.kind !== "mine") return; const s = mineList().find((x) => x.id === cur.scene.id); if (!s) return;
++  const had = cur.scene.lines, who = (x) => JSON.stringify([x.cast.map((m) => [m.id, m.name]), (x.gone || []).map((m) => m.id), x.you || null, x.premise || ""]), same = who(s) === who(cur.scene) && had.every((l, i) => { const x = s.lines[i]; return x && (!x.id || x.id === l.id) && x.who === l.who && x.text === l.text; });
++  if (same && s.lines.length === had.length) return; const now = fill(SC.withIds(s)); if (!same) return open({ ...cur, scene: now }, { at: show ? Math.max(0, show.n) : 0, play: !!(show && show.playing) });
++  const seen = !!show && !show.playing && (!show.run || !!show.run.over); cur.scene.title = now.title; for (const l of now.lines.slice(had.length)) { had.push(l); if (!(l.media && l.media.quiet)) take(l); } if (seen && !still.matches) setPlay(true);
+ }
+ const modelOf = (m) => m.model || (m.card && m.card.model) || local.get(K.model, C.DEFAULT_MODEL) || C.DEFAULT_MODEL;
+ function memoryFor(m) { if ((local.get("havre.abilities", {}) || {}).memory === false || cur.scene.remember === false) return []; const all = local.get(K.memory, {}) || {}, c = m.card || {}, id = c.engine && c.engine.venice_character ? null : c.id; try { return id && all[id] ? R.lines(R.select(R.readMemory(all[id]).notes)) : []; } catch { return []; } }
+ /** resolves once the last line there is has started playing: the next is written while it's being said */
+ const caughtUp = (signal) => new Promise((ok) => { const look = () => (signal.aborted || !show || show.n >= plot.beats.length - 1 ? ok() : setTimeout(look, 120)); look(); });
+ async function goOn(turns, asked = "") {
+-  if (run || !cur || !cur.scene.cast.length) return; if (!key()) return drawLive(); held = false; const ctrl = run = new AbortController(), v = new Venice(key()); $("#status").classList.remove("bad"); drawLive(); let made = 0, why = "";
+-  if (show && plot.beats.length && (show.n < plot.beats.length - 1 || (!show.playing && !(show.run && show.run.over)))) jump(plot.beats.length - 1, true); wake();
++  if (run || !cur || !cur.scene.cast.length) return; if (!key()) return drawLive(); held = false; const ctrl = run = new AbortController(), v = new Venice(key()); $("#status").classList.remove("bad"); drawLive(); let made = 0, said = 0, why = "";
++  // you hear them too, unless you've said otherwise: it's the same key, and what it comes to is on the page
++  if (kept.hear && !kept.from) { yes(); toast("Out loud, on your key. The speaker button mutes them."); } wake();
++  // they go on from where the words end: the last line isn't gone over again (one that's being said now is said to its end)
++  const last = plot.beats.length - 1; if (show && last >= 0 && (show.n < last || (!show.playing && !(show.run && show.run.over)))) { quiet(); voices.skip(); show.rest(last); drawAt(last, true); say(null); } drawPlay();
+   if (!models) v.models().then((m) => { models = m; }, () => {});
+   try {
+     while (made < turns && !ctrl.signal.aborted) {
+-      const m = L.nextOn(cur.scene, plot, made ? "" : asked); if (!m) break; status(`${first(m.name)} is thinking…`); const me = { ...m, card: cards.find((c) => m.card && c.id === m.card.id) || C.normalizeCard(m.card) }, use = modelOf(me), slug = (me.card.engine && me.card.engine.venice_character) || "";
++      const m = L.nextOn(cur.scene, plot, made ? "" : asked); if (!m) break; status(`${first(m.name)} is thinking… (${made + 1} of ${turns})`); think(m.id); const me = { ...m, card: cards.find((c) => m.card && c.id === m.card.id) || C.normalizeCard(m.card) }, use = modelOf(me), slug = (me.card.engine && me.card.engine.venice_character) || "";
+       const r = await v.chat({ model: use, messages: L.liveMessages({ ...cur.scene, cast: cur.scene.cast.map((x) => (x.id === m.id ? me : x)) }, plot, me, { memory: memoryFor(me), want: wantOf(m.id) }), characterSlug: slug, maxTokens: 600, temperature: 0.9, signal: ctrl.signal }); if (ctrl.signal.aborted) break;
+-      const { text, want } = L.readTurn(r.text, m, cur.scene); made++; if (text) adopt(); if (want) { (kept.wants[cur.scene.id] = kept.wants[cur.scene.id] || {})[m.id] = want; keep(); } if (!text) continue; add(SC.line(m.id, text, { model: use, cost: A.callCost(r.usage, (models || []).find((x) => x.id === use)) })); status(`live: line ${made} of ${turns}`); if (show && !held) show.play(); drawPlay(); await caughtUp(ctrl.signal);
++      const { text, want } = L.readTurn(r.text, m, cur.scene); made++; if (text) adopt(); if (want) { (kept.wants[cur.scene.id] = kept.wants[cur.scene.id] || {})[m.id] = want; keep(); } if (!text) continue; said++; think(""); add(SC.line(m.id, text, { model: use, cost: A.callCost(r.usage, (models || []).find((x) => x.id === use)) })); status(`live · line ${made} of ${turns}`); if (show && !held) show.play(); drawPlay(); await caughtUp(ctrl.signal);
+     }
++    if (made && !said && !ctrl.signal.aborted) why = "Their model sent nothing back. Try again, or give them another one in Havre.";
+   } catch (e) { if (!ctrl.signal.aborted) why = e.message || "Something went wrong."; }
+-  if (run === ctrl) { run = null; reveal(); drawLive(); drawPlay(); if (why) status(why, true); }
++  if (run === ctrl) { run = null; think(""); reveal(); drawLive(); drawPlay(); if (why) { status(why, true); toast(why); } }
+ }
+-function stopLive() { if (run) { run.abort(); run = null; held = false; reveal(); drawPlay(); } }
++function stopLive() { if (run) { run.abort(); run = null; held = false; think(""); reveal(); drawPlay(); } }
+ $("#go").addEventListener("click", () => goOn(cur.scene.run || SC.RUN)); $("#stop").addEventListener("click", () => { stopLive(); drawLive(); });
+-const sayBox = $("#say"), grow = () => { sayBox.style.height = "auto"; sayBox.style.height = Math.min(120, sayBox.scrollHeight + 2) + "px"; }; sayBox.addEventListener("input", grow);
++const sayBox = $("#say"), grow = () => { sayBox.style.height = "auto"; sayBox.style.height = Math.min(120, sayBox.scrollHeight + 2) + "px"; $("#live").classList.toggle("saying", !!sayBox.value.trim()); }; sayBox.addEventListener("input", grow);
+ $("#mebtn").addEventListener("click", pickMe); sayBox.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#live").requestSubmit(); } });
+-$("#live").addEventListener("submit", (e) => { e.preventDefault(); const t = sayBox.value.trim(); if (!t || !key()) return; sayBox.value = ""; grow(); stopLive(); adopt(); const was = plot.beats.length; add(SC.yours(cur.scene, t)); if (show) { if (show.n < was - 1) jump(was, true); else { show.play(); drawPlay(); } } goOn(2); });
+-addEventListener("storage", (e) => { if (e.key === K.key && cur) drawLive(); });
++$("#live").addEventListener("submit", (e) => { e.preventDefault(); const t = sayBox.value.trim(); if (!t || !key()) return; sayBox.value = ""; grow(); stopLive(); adopt(); const was = plot.beats.length; add(SC.yours(cur.scene, t)); if (show) { if (show.n < was - 1) jump(was, true); else { show.cut(); show.play(); drawPlay(); } } goOn(2); });
++addEventListener("storage", (e) => { if (e.key === K.key && cur) drawLive(); if (e.key === K.scenes) catchUp(); }); addEventListener("pageshow", (e) => { if (e.persisted) catchUp(); }); document.addEventListener("visibilitychange", catchUp);
++
++// ---------- a phone held upright: how much of it the stage gets ----------
++{
++  const g = $("#grip"), main = $("#main"), USUAL = 38, MORE = 64; let at = 0, from = 0, y = 0, moved = 0; const put = (v) => { at = Math.max(18, Math.min(80, v)); main.style.setProperty("--stage", at.toFixed(1) + "%"); g.setAttribute("aria-valuenow", String(Math.round(at))); }, stay = () => { kept.split = Math.round(at); keep(); };
++  if (kept.split) put(kept.split); else at = USUAL;
++  g.addEventListener("pointerdown", (e) => { g.setPointerCapture(e.pointerId); y = e.clientY; from = at; moved = 0; }); g.addEventListener("pointermove", (e) => { if (!g.hasPointerCapture(e.pointerId)) return; moved = Math.max(moved, Math.abs(e.clientY - y)); if (moved > 4) put(from + ((e.clientY - y) / main.clientHeight) * 100); });
++  g.addEventListener("pointerup", () => { if (moved <= 4) put(at > 50 ? USUAL : MORE); stay(); }); g.addEventListener("keydown", (e) => { const d = { ArrowUp: -5, ArrowDown: 5 }[e.key]; if (d) put(at + d); else if (e.key === "Enter" || e.key === " ") put(at > 50 ? USUAL : MORE); else return; e.preventDefault(); e.stopPropagation(); stay(); });
++}
+ 
+ // ---------- go ----------
+ drawSpeed(); drawSound(); dpr = Math.min(window.devicePixelRatio || 1, 2);
+diff --git a/stage/index.html b/stage/index.html
+index 9cea444..7853b88 100644
+--- a/stage/index.html
++++ b/stage/index.html
+@@ -60,18 +60,20 @@
+       <button type="button" class="iconbtn2" id="next" aria-label="the next line" title="the next line (→)"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M4 3.5L9.5 8 4 12.5zM11.5 3.5v9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+       <input type="range" id="seek" min="0" max="0" value="0" step="1" aria-label="which line">
+       <button type="button" class="iconbtn2 speed" id="speed" aria-label="speed: normal" title="speed">1×</button>
++      <button type="button" class="iconbtn2" id="earbtn" aria-expanded="false" aria-controls="ears" aria-label="hear it as someone" title="hear it as someone"></button>
+       <button type="button" class="iconbtn2" id="sound" aria-pressed="false" aria-label="sound" title="sound"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2.5 6.3v3.4h2.3L8 12.5v-9L4.8 6.3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path class="p1" d="M10.5 6.2l3.4 3.6M13.9 6.2l-3.4 3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path class="p2" d="M10.3 6a2.8 2.8 0 0 1 0 4M12.1 4.3a5.2 5.2 0 0 1 0 7.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+       <button type="button" class="iconbtn2" id="refit" aria-label="let the camera follow again" title="let the camera follow again" hidden><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg></button>
+     </div>
+   </section>
+   <section class="script" aria-label="The script">
++    <div class="grip" id="grip" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="How much of the screen the stage gets" aria-valuemin="18" aria-valuemax="80" aria-valuenow="38" title="drag for more stage, or more script"></div>
+     <div class="pick"><h2>Put a scene on</h2><ul id="picklist" class="scenelist"></ul><p id="picknote" class="note2"></p></div>
+     <div class="ears" id="ears" role="group" aria-label="Hear it as"></div>
+     <ol id="lines" class="lines"></ol>
+     <form id="live" class="live">
+       <p id="status" class="status" role="status"></p>
+       <div class="say" id="sayrow"><button type="button" class="mebtn" id="mebtn" aria-haspopup="dialog" aria-label="Who you are here"></button><textarea id="say" rows="1" placeholder="say something to them" aria-label="Say something to them"></textarea><button class="btn" type="submit">Say it</button></div>
+-      <div class="golive"><button type="button" class="btn solid" id="go">Keep going, live</button><button type="button" class="btn" id="stop" hidden>Stop</button><span id="spent" class="spent"></span></div>
++      <div class="golive"><button type="button" class="btn solid" id="go">Keep going<span>, live</span></button><button type="button" class="btn" id="stop" hidden>Stop</button><span id="spent" class="spent"></span></div>
+     </form>
+   </section>
+ </main>
+diff --git a/stage/murmur.js b/stage/murmur.js
+index d96be26..1e24838 100644
+--- a/stage/murmur.js
++++ b/stage/murmur.js
+@@ -5,7 +5,7 @@ export class Murmur {
+   constructor() { this.v = new Map(); this.level = 0.9; }
+   /** browsers only start sound from a press. ctx: the page's own, when it has one */
+   wake(ctx = null) {
+-    if (!this.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!ctx && !C) return false; this.ctx = ctx || new C(); this.wall = this.ctx.createBiquadFilter(); this.wall.type = "lowpass"; this.wall.frequency.value = 6000; this.out = this.ctx.createGain(); this.out.gain.value = this.level; this.wall.connect(this.out).connect(this.ctx.destination); }
++    if (!this.ctx || (ctx && ctx !== this.ctx)) { this.v.clear(); const C = window.AudioContext || window.webkitAudioContext; if (!ctx && !C) return false; this.ctx = ctx || new C(); this.wall = this.ctx.createBiquadFilter(); this.wall.type = "lowpass"; this.wall.frequency.value = 6000; this.out = this.ctx.createGain(); this.out.gain.value = this.level; this.wall.connect(this.out).connect(this.ctx.destination); }
+     if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {}); return true;
+   }
+   one(id) {
+diff --git a/stage/show.js b/stage/show.js
+index 86a007d..d3a150e 100644
+--- a/stage/show.js
++++ b/stage/show.js
+@@ -55,6 +55,18 @@ export class Show {
+     for (const [id, A] of this.actors) { this.put(A, s[id]); A.feel({}); A.looksAt = null; A.update(1 / 60); A.root.updateMatrixWorld(true); A.eyes(this.heads.get(id)); }
+     if (P.beats[n]) this.start(n, cut); else { this.run = null; this.n = -1; this.frame({ all: true }, cut); this.sail(0, true); }
+   }
++  /** everyone where beat n leaves them, with nothing left of it to say: what comes after it goes on from here */
++  rest(n) {
++    const b = this.beats[n]; if (!b) return this.cue(0); this.hush(); this.waits = null; this.playing = false; this.n = n; this.run = { b, t: 0, talk: 0, end: 0, said: true, over: true, word: -1, arrive: 0, waits: [] }; this.sail(n, true);
++    for (const [id, A] of this.actors) { this.put(A, b.state[id]); A.feel({}); A.looksAt = null; A.update(1 / 60); A.root.updateMatrixWorld(true); A.eyes(this.heads.get(id)); } for (const [id, A] of this.actors) if (b.look[id]) A.looksAt = this.eyeline(id, b.look[id]); this.frame(this.pick(b, dice(hash(b.id + "|" + n))), true);
++  }
++  /** it's quiet, and someone's about to speak: they're seen thinking, and the rest wait for them */
++  ponder(id) {
++    const A = this.actors.get(id); if (!A || !A.root.visible || (this.run && !this.run.over)) return; this.frame({ on: [id], close: 0.28 }); A.act("think", { after: 0.7, k: 0.8 });
++    for (const [o, B] of this.actors) if (o !== id && B.root.visible) B.looksAt = this.eyeline(o, id);
++  }
++  /** that's enough of this line: the next one, now */
++  cut() { const r = this.run; if (r && !r.over) { this.hush(); r.end = r.t; } }
+   /** whoever says this beat, when they're on the stage (you can be speaking from your seat) */
+   by(b) { const s = b.state[b.who]; return s && s.place !== "off" ? this.actors.get(b.who) : undefined; }
+   sail(n, now) { this.set.sail(this.beats.length > 1 ? n / (this.beats.length - 1) : 0, now); }
+@@ -69,7 +81,7 @@ export class Show {
+     }
+     for (const [id, A] of this.actors) { const to = b.look[id]; if (!to && id !== b.who && !cut) continue; if (id === b.who || !to) A.looksAt = this.eyeline(id, to); else this.later(0.1 + rnd() * 0.45, () => { A.looksAt = this.eyeline(id, to); }); }
+     const talk = me ? clamp(arrive - 0.55, b.act ? 0.45 : 0.2, 3.4) : 0.35; this.run = { b, t: 0, talk, end: Infinity, said: false, word: -1, arrive, waits: [...(this.waits || [])] }; this.waits = null;
+-    if (me) { me.feel(b.feel); if (b.act) me.act(b.act, { after: Math.max(0, arrive - 0.35) }); }
++    if (me) { me.stopActs(); me.feel(b.feel); if (b.act) me.act(b.act, { after: Math.max(0, arrive - 0.35) }); }
+     for (const [id, name] of Object.entries(b.does || {})) { const A = this.actors.get(id); if (A) A.act(name, { after: 0.3 }); }
+     // the ones listening: a little of the speaker's mood (and once it's being said, a nod, or a look away)
+     for (const id of b.heard) if (id !== b.who && b.say && me) { const A = this.actors.get(id); if (!A) continue; const f = {}; for (const k in b.feel) f[k] = b.feel[k] * (k === "angry" ? 0 : 0.35); A.feel(f); }
+@@ -94,7 +106,7 @@ export class Show {
+     A.say(b.speech.d - s, () => (this.run === r ? b.speech.mouth(r.t - r.talk) : {}), clamp(0.35 + (b.say.match(/[!?]/g) || []).length * 0.2 + (b.feel.happy || 0) * 0.3 + (b.feel.angry || 0) * 0.4, 0.3, 1));
+   }
+   /** the line being said, from its start again: its sound is there now */
+-  again() { const r = this.run; if (!r || !r.said || r.over || !r.b.say) return; for (const A of this.actors.values()) A.hush(); Object.assign(r, { said: false, talk: r.t, word: -1, end: Infinity, held: 0 }); }
++  again() { const r = this.run; if (!r || !r.said || r.over || !r.b.say) return; for (const A of this.actors.values()) A.hush(); Object.assign(r, { said: false, talk: r.t, word: -1, end: Infinity, held: 0, real: 0 }); }
+   hush() { for (const A of this.actors.values()) { A.hush(); A.stopActs(); } }
+   play() { this.playing = true; if (!this.run && this.beats.length) this.cue(0); else if (this.run && this.run.over) this.next(); else if (this.run && this.run.said) { this.voice(); if (this.on.talk) this.on.talk(this.run.b, this.run.t - this.run.talk); } }
+   pause() { this.playing = false; this.hush(); }
+@@ -153,6 +165,7 @@ export class Show {
+       for (const w of r.waits) if (!w.done && r.t >= w.at) { w.done = true; w.f(); }
+       if (!r.said && r.t >= r.talk) { if (r.b.say && this.on.hold && this.on.hold(r.b, (r.held = (r.held || 0) + dt))) r.talk = r.t; else this.speak(); }
+       if (r.said && r.b.speech) { const w = r.b.speech.words, s = r.t - r.talk; let i = r.word; while (i + 1 < w.length && w[i + 1].t <= s) i++; if (i !== r.word) { r.word = i; if (this.on.word) this.on.word(r.b, i); } }
++      if (r.said && (r.real = (r.real || 0) + dt) > ((r.b.speech ? r.b.speech.d : 0) * 1.8) / k + 6) r.end = Math.min(r.end, r.t);      // (a sound that got stuck doesn't stop the show)
+       if (r.t >= r.end) { r.over = true; if (this.on.rest) this.on.rest(r.b); if (this.playing) this.next(); }
+     }
+     const step = this.playing ? dt * k : dt; for (const [id, A] of this.actors) if (A.root.visible) { A.update(Math.min(step, 0.12)); A.root.updateMatrixWorld(true); A.eyes(this.heads.get(id)); }
+diff --git a/stage/stage.css b/stage/stage.css
+index 2c63e02..b3df41f 100644
+--- a/stage/stage.css
++++ b/stage/stage.css
+@@ -37,6 +37,10 @@
+ .sub .w.on { opacity: 1; }
+ .sub em { color: var(--dim); font-size: 0.88em; }
+ .sub.far { color: var(--dim); letter-spacing: 0.2em; }
++.sub.dots i { display: inline-block; width: 7px; height: 7px; margin: 0 2px 1px; border-radius: 50%; background: currentColor; opacity: 0.22; animation: dots 1.2s infinite; }
++.sub.dots i:nth-child(2) { animation-delay: 0.18s; }
++.sub.dots i:nth-child(3) { animation-delay: 0.36s; }
++@keyframes dots { 25% { opacity: 1; } 55% { opacity: 0.22; } }
+ .wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 84%; margin: 0; padding: 8px 16px; border-radius: 12px; background: var(--paper); color: var(--ink); font: 15px/1.45 var(--ui); text-align: center; }
+ .wait:empty { display: none; }
+ 
+@@ -61,6 +65,10 @@
+ .speed { font: 600 13px var(--ui) !important; }
+ #seek { flex: 1 1 60px; width: 60px; min-width: 60px; min-height: 0; height: 32px; margin: 0 8px; padding: 0; border: 0; background: none; accent-color: var(--accent); cursor: pointer; }
+ 
++.grip, #earbtn { display: none; }
++.grip, #ears { grid-row: 1; }
++.lines { grid-row: 2; }
++.live { grid-row: 3; }
+ .script { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: var(--paper); }
+ /* nobody on yet: the set by itself, and beside it what could go on */
+ .pick { display: none; grid-row: 1 / -1; min-height: 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+@@ -134,25 +142,45 @@ li.deaf .bub { color: var(--dim); letter-spacing: 0.25em; }
+ .bodygrid li { position: relative; }
+ .bodygrid .rm { position: absolute; right: 4px; top: 4px; width: 30px; min-width: 0; height: 30px; padding: 0; border: 0; border-radius: 50%; background: var(--paper); color: var(--dim); }
+ 
+-/* a phone held upright: the stage on top, the script under it */
++/* a phone held upright: the stage on top, and under it the script, which gets most of the screen. The handle between them
++   moves; what you do goes in one row, and who to hear it as is behind a button */
+ @media (max-width: 860px) and (orientation: portrait), (max-width: 620px) {
+-  .theatre { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(260px, 54%) minmax(0, 1fr); }
+-  .script { border-left: 0; border-top: 1px solid var(--line); }
+-  .ears { flex-wrap: nowrap; padding: 8px 12px; overflow-x: auto; scrollbar-width: none; }
+-  .ears::-webkit-scrollbar { display: none; }
++  .theatre { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(150px, var(--stage, 38%)) minmax(0, 1fr); }
++  .script { position: relative; border-left: 0; }
++  .grip { position: relative; display: block; height: 16px; cursor: row-resize; touch-action: none; }
++  .grip::before { content: ""; position: absolute; left: 50%; top: 6px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--dim); opacity: 0.45; }
++  .grip::after { content: ""; position: absolute; left: 25%; right: 25%; top: -8px; bottom: -8px; }
++  .grip:focus-visible { outline: 0; }
++  .grip:focus-visible::before, .grip:active::before { background: var(--accent); opacity: 1; }
++  .nobody .grip { display: none; }
++  #ears { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 3; display: none; max-height: calc(100% - 16px); overflow-y: auto; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: var(--shadow); }
++  .earing #ears { display: flex; }
++  #ears .ear { min-height: 40px; }
++  #earbtn { display: grid; }
++  #earbtn .face { width: 28px; height: 28px; font-size: 12px; object-fit: cover; box-shadow: 0 0 0 2px var(--accent); }
++  #castwho { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
++  #castwho::-webkit-scrollbar { display: none; }
+   .lines { padding: 0 12px 12px; }
+-  .live { padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+-  .sub { bottom: 10px; font-size: 16px; padding: 7px 13px 8px; }
+-  .deck { gap: 0; padding: 4px 6px; }
+-  #seek { margin: 0 4px; }
++  .live { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
++  .live .status { grid-column: 1 / -1; }
++  .live .spent, #go span, .live:not(.saying) .say > .btn, .live.saying .golive { display: none; }
++  .live.saying .say { grid-column: 1 / -1; }
++  .golive .btn { min-height: 42px; padding: 0 14px; }
++  .sub { bottom: 8px; font-size: 15px; padding: 6px 12px 7px; }
++  .deck { gap: 0; padding: 3px 6px; }
++  #prev, #next { display: none; }
++  .playbtn { width: 40px; height: 40px; }
++  #seek { margin: 0 4px 0 10px; }
++  .hearme { left: 8px; top: 8px; min-height: 36px; font-size: 14px; }
+ }
+-/* writing with the keyboard up: the stage steps back a little, never away */
+-@media (max-width: 860px) and (max-height: 520px) and (orientation: portrait) { .theatre { grid-template-rows: minmax(150px, 42%) minmax(0, 1fr); } .deck { display: none; } }
++@media (min-width: 621px) and (max-width: 860px) and (orientation: portrait) { .theatre { grid-template-rows: minmax(150px, var(--stage, 46%)) minmax(0, 1fr); } }
++/* writing with the keyboard up, where the page shrinks to make room for it: the stage steps back, never away */
++@media (max-width: 620px) and (max-height: 520px) { .theatre { grid-template-rows: minmax(96px, 30%) minmax(0, 1fr); } .deck, .grip { display: none !important; } }
+ /* a phone on its side: only the stage (and the list, while nobody's on it) */
+-@media (max-height: 480px) and (orientation: landscape) {
++@media (min-width: 560px) and (max-height: 480px) and (orientation: landscape) {
+   .stagepage:not(.nobody) .theatre { grid-template-columns: minmax(0, 1fr); }
+   .stagepage:not(.nobody) .script { display: none; }
+   .sbar { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+   .deck { padding: 2px max(10px, env(safe-area-inset-right)) max(2px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+ }
+-@media (prefers-reduced-motion: reduce) { .ntag, .sub .w { transition: none; } }
++@media (prefers-reduced-motion: reduce) { .ntag, .sub .w { transition: none; } .sub.dots i { animation: none; opacity: 0.6; } }
+diff --git a/stage/voices.js b/stage/voices.js
+index 4b3c7ae..3c68a27 100644
+--- a/stage/voices.js
++++ b/stage/voices.js
+@@ -68,28 +68,42 @@ export function stretch(x, rate, k) {
+   return out.subarray(0, Math.floor(x.length / k));
+ }
+ 
+-const HELD = 40, MOST = 600, SKIPPED = new Error("not needed any more");      // how many lines' sounds are held ready at once, and how many this browser keeps
++const HELD = 40, MOST = 600, SLOW = 25, SKIPPED = new Error("not needed any more");      // how many lines' sounds are held ready at once, how many this browser keeps, and the seconds one may take to come
++/** p; or, once it has taken s seconds, `late`: thrown when it's an error, given when it isn't */
++const within = (s, p, late) => new Promise((ok, no) => { const t = setTimeout(() => (late instanceof Error ? no : ok)(late), s * 1000); Promise.resolve(p).then(ok, no).finally(() => clearTimeout(t)); });
+ /** the sounds of lines, each under a key of its own (keyFor): asked for ahead, kept once made, played one at a time */
+ export class Voices {
+-  /** db: what this browser keeps them under. trouble(e): a sound that didn't come. woke(): sound can be heard from now on */
+-  constructor({ db = "havre-voices", trouble = () => {}, woke = () => {} } = {}) { Object.assign(this, { db, trouble, woke, got: new Map(), now: null, wait: [], busy: 0 }); }
++  /** db: what this browser keeps them under. trouble(e): a sound that didn't come. woke(): sound can be heard from now on. slept(): it can't any more, until the next press */
++  constructor({ db = "havre-voices", trouble = () => {}, woke = () => {}, slept = () => {} } = {}) { Object.assign(this, { db, trouble, woke, slept, got: new Map(), now: null, wait: [], busy: 0, seen: null, stuck: false, doubt: false }); }
+   /** browsers only start sound from a press; and a phone set to silent still plays it, as it does a video */
+   wake() {
+     const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return false; try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* it's fine without */ }
+-    if (!this.ctx) { const c = (this.ctx = new C()), soft = c.createDynamicsCompressor(); this.out = c.createGain(); soft.threshold.value = -14; soft.ratio.value = 3; this.out.connect(soft).connect(c.destination); let was = c.state; c.addEventListener("statechange", () => { if (c.state === "running" && was !== "running") this.woke(); was = c.state; }); }
++    this.look(); if (this.stuck || this.doubt) this.drop(); if (!this.eye) { this.eye = setInterval(() => this.look(), 250); document.addEventListener("visibilitychange", () => { if (!document.hidden && this.ctx) { this.seen = { t: this.ctx.currentTime, n: performance.now() }; this.doubt = true; } }); }
++    if (!this.ctx) { const c = (this.ctx = new C()), soft = c.createDynamicsCompressor(); this.out = c.createGain(); soft.threshold.value = -14; soft.ratio.value = 3; this.out.connect(soft).connect(c.destination); let was = "suspended"; c.addEventListener("statechange", () => { if (c.state === "running" && was !== "running") this.woke(); was = c.state; }); }
+     if (this.ctx.state !== "running") this.ctx.resume().catch(() => {}); return true;
+   }
+-  get awake() { return !!this.ctx && this.ctx.state === "running"; }
++  get awake() { return !!this.ctx && this.ctx.state === "running" && !this.stuck; }
++  /**
++   * a phone that has put the page away can hand its sound back standing still: it says it's running, and no time passes in
++   * it. Whoever goes by its clock would wait for ever, so it counts as asleep, and the next press makes a new one
++   */
++  look() {
++    const c = this.ctx, n = performance.now(); if (!c || c.state !== "running" || document.hidden) { this.seen = null; return; }
++    if (!this.seen) { this.seen = { t: c.currentTime, n }; return; } if (c.currentTime !== this.seen.t) { this.seen = { t: c.currentTime, n }; this.doubt = false; if (this.stuck) { this.stuck = false; this.woke(); } return; }
++    if (this.stuck || n - this.seen.n < 900) return; const p = this.now; this.stuck = true; this.hush(); if (p && p.end) p.end(); this.slept();
++  }
++  drop() { const c = this.ctx; this.hush(); this.ctx = this.out = this.seen = null; this.stuck = this.doubt = false; for (const g of this.got.values()) if (g.at) g.at.clear(); if (c) Promise.resolve(c.close()).catch(() => {}); }
+   /** where a line's sound has got to: "", "coming", "ready" or "none" (it didn't come) */
+   state(k) { const g = this.got.get(k); return g ? g.state : ""; }
+   speech(k) { const g = this.got.get(k); return g && g.state === "ready" ? g.speech : null; }
+-  /** ask for a line's sound, once: make() → a blob. keep: this browser holds on to it, so it's only ever made once */
++  /** ask for a line's sound, once: make(signal) → a blob. keep: this browser holds on to it, so it's only ever made once */
+   load(k, say, make, { keep = true } = {}) {
+     if (this.got.has(k)) return this.got.get(k).done; const g = { state: "coming" }; this.got.set(k, g); for (const [o, x] of this.got) { if (this.got.size <= HELD) break; if (x.state !== "coming" && !(this.now && this.now.k === o)) this.got.delete(o); }
+     g.done = (async () => {
+       try {
+-        let blob = keep ? await this.kept(k) : null; if (!blob) { blob = await this.turn(make); if (keep && blob && blob.size) this.keep(k, blob); } if (!blob || !blob.size) throw new Error("there was no sound in it.");
+-        const C = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext, c = new C(1, 2, 24000), a = await blob.arrayBuffer(), b = await new Promise((ok, no) => { const p = c.decodeAudioData(a, ok, no); if (p && p.then) p.then(ok, no); }), x = trim(b.getChannelData(0), b.sampleRate);
++        let blob = keep && !this.shut ? await within(2, this.kept(k), undefined) : null; if (blob === undefined) this.shut = true;      // (a browser whose store doesn't answer isn't asked again)
++        if (!blob) { const off = new AbortController(); blob = await this.turn(() => within(SLOW, make(off.signal), new Error("it took too long.")).catch((e) => { off.abort(); throw e; })); if (keep && blob && blob.size) this.keep(k, blob); } if (!blob || !blob.size) throw new Error("there was no sound in it.");
++        const C = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext, c = new C(1, 2, 24000), a = await blob.arrayBuffer(), b = await within(10, new Promise((ok, no) => { const p = c.decodeAudioData(a, ok, no); if (p && p.then) p.then(ok, no); }), new Error("this browser couldn't read it.")), x = trim(b.getChannelData(0), b.sampleRate);
+         Object.assign(g, { x, rate: b.sampleRate, speech: align(say, x, b.sampleRate), at: new Map(), state: "ready" });
+       } catch (e) { g.state = "none"; if (e === SKIPPED) this.got.delete(k); else this.trouble(e); }
+     })(); return g.done;
+@@ -111,7 +125,7 @@ export class Voices {
+     if (!b) { const x = stretch(g.x, g.rate, speed); b = c.createBuffer(1, Math.max(1, x.length), g.rate); b.copyToChannel(x, 0); g.at.set(speed, b); } if (at / speed >= b.duration) return false;
+     const src = c.createBufferSource(), wall = c.createBiquadFilter(), vol = c.createGain(), side = c.createStereoPanner ? c.createStereoPanner() : c.createGain(), t = c.currentTime + wait; src.buffer = b; wall.type = "lowpass"; wall.frequency.value = far === true ? 340 : far || 11900; wall.Q.value = 0;
+     vol.gain.setValueAtTime(0, t); vol.gain.linearRampToValueAtTime(clamp(0.2 / g.speech.loud, 0.3, 4) * (far === true ? 0.55 : far ? 0.75 : 1), t + 0.012); if (side.pan) side.pan.value = clamp(pan, -1, 1); src.connect(wall).connect(vol).connect(side).connect(this.out); src.start(t, at / speed);
+-    const n = (this.now = { k, src, vol, side, t0: t - at / speed, speed }); if (end) src.onended = () => { if (this.now === n) end(); }; return true;
++    const n = (this.now = { k, src, vol, side, end, t0: t - at / speed, speed }); if (end) src.onended = () => { if (this.now === n) end(); }; return true;
+   }
+   /** how far into the line the sound you hear is, in the line's own seconds; null when it isn't playing */
+   clock(k) { const p = this.now, c = this.ctx; return p && p.k === k && this.awake ? Math.max(0, (c.currentTime - (c.outputLatency || 0) - p.t0) * p.speed) : null; }
+diff --git a/tests/voices.test.mjs b/tests/voices.test.mjs
+index 8e3e270..66b4262 100644
+--- a/tests/voices.test.mjs
++++ b/tests/voices.test.mjs
+@@ -3,7 +3,7 @@ import test from "node:test";
+ import assert from "node:assert/strict";
+ import { readFileSync, readdirSync, existsSync } from "node:fs";
+ import { isThey, nameIs, voiceFor, voiceIs, voiceName } from "../casting.js";
+-import { align, keyFor, stretch, trim } from "../stage/voices.js";
++import { Voices, align, keyFor, stretch, trim } from "../stage/voices.js";
+ import { SAMPLE } from "../stage/sample.js";
+ import { split } from "../stage/plot.js";
+ import { pack, unpack } from "../stage/share.js";
+@@ -82,3 +82,25 @@ test("a link carries who sounds like what, and takes nothing else for a voice",
+ test("the pages that need casting.js have it: offline, and when there's a new version", () => {
+   const at = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8"); assert.match(at("sw.js"), /"casting\.js"/); assert.match(at("update.js"), /"casting\.js"/); assert.match(at("stage/index.html"), /data-files="[^"]*\bvoices\.js[^"]*casting\.js/); assert.match(at("scene/index.html"), /data-files="[^"]*casting\.js/); assert.ok(existsSync(new URL("../stage/voices/README.md", import.meta.url)));
+ });
++
++test("a phone can hand its sound back standing still: whoever waited for it goes on, and a press makes a new one", () => {
++  const G = globalThis, had = Object.fromEntries(["AudioContext", "document", "setInterval", "performance"].map((k) => [k, Object.getOwnPropertyDescriptor(G, k)])), put = (k, v) => Object.defineProperty(G, k, { value: v, configurable: true, writable: true });
++  const made = [], wire = () => ({ threshold: {}, ratio: {}, gain: {}, connect: (x) => x }), log = []; let t = 0, back = () => {};
++  put("AudioContext", class { constructor() { this.state = "running"; this.currentTime = 0; made.push(this); } createDynamicsCompressor() { return wire(); } createGain() { return wire(); } addEventListener() {} resume() { return Promise.resolve(); } close() { this.state = "closed"; } });
++  put("document", { hidden: false, addEventListener: (_, f) => { back = f; } }); put("setInterval", () => 1); put("performance", { now: () => t });
++  try {
++    const v = new Voices({ woke: () => log.push("woke"), slept: () => log.push("slept") }), pass = (ms, moving) => { for (let i = 0; i < ms; i += 250) { t += 250; if (moving) v.ctx.currentTime += 0.25; v.look(); } }; v.wake(); assert.equal(made.length, 1); assert.ok(v.awake); pass(2000, true); assert.ok(v.awake);
++    v.now = { k: "a", end: () => log.push("on we go"), vol: { gain: { cancelScheduledValues() {}, setTargetAtTime() {} } }, src: { stop() {} } }; pass(750, false); assert.ok(v.awake, "a moment is nothing"); pass(500, false); assert.ok(!v.awake); assert.deepEqual(log, ["on we go", "slept"]); assert.equal(v.clock("a"), null);
++    v.wake(); assert.equal(made.length, 2); assert.equal(made[0].state, "closed"); assert.ok(v.awake); pass(500, true); v.wake(); assert.equal(made.length, 2, "one that runs is kept");
++    // put away and looked at again: the first press doesn't take its word for it, unless it has been seen moving
++    back(); v.wake(); assert.equal(made.length, 3); pass(500, true); back(); v.ctx.currentTime += 0.01; v.wake(); assert.equal(made.length, 3);
++  } finally { for (const [k, d] of Object.entries(had)) if (d) Object.defineProperty(G, k, d); else delete G[k]; }
++});
++
++test("a sound that never comes gives up, and the store not answering doesn't stop the asking", async () => {
++  const G = globalThis, clock = G.setTimeout, said = []; G.setTimeout = (f, ms, ...a) => clock(f, ms / 200, ...a);
++  try {
++    const v = new Voices({ trouble: (e) => said.push(e.message) }); v.kept = () => new Promise(() => {}); let off = null; await v.load("k", "Hello.", (signal) => { off = signal; return new Promise(() => {}); }); assert.equal(v.state("k"), "none"); assert.ok(off.aborted); assert.deepEqual(said, ["it took too long."]);
++    v.kept = () => assert.fail("asked again"); await v.load("j", "Hello.", async () => null); assert.equal(v.state("j"), "none"); assert.deepEqual(said, ["it took too long.", "there was no sound in it."]);
++  } finally { G.setTimeout = clock; }
++});
