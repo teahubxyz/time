@@ -15,6 +15,8 @@ const TYPES = ["Shady", "Gouge", "Wretch", "Flimflam"], BUILDS = ["Standard Issu
 const COPIES = "https://cdn.skootr.quest/riders/osa/", HOMES = { ar: ["https://arweave.net/"], ipfs: ["https://ipfs.filebase.io/ipfs/", "https://gw.ipfs-lens.dev/ipfs/", "https://ipfs.orbitor.dev/ipfs/"] };
 const spaced = (s) => s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/\s+/g, " ").trim(), pad = (n) => String(n).padStart(3, "0");
 
+/** drawn with their back to everyone */
+export const TURNED = new Set(["osa:NeonGlitch86-collection:11"]);
 /** is this the key of someone on the list? (a link's too: check before using it) */
 export const isKey = (k) => typeof k === "string" && /^osa:[A-Za-z0-9-]{1,40}:\d{1,4}$/.test(k) && Object.hasOwn(SETS, k.split(":")[1]);
 

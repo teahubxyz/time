@@ -16,14 +16,12 @@ export const BODIES = [
 export const bodyOf = (id) => BODIES.find((b) => b.id === id) || null;
 
 const loader = new T.GLTFLoader(); loader.register((p) => new T.VRMLoaderPlugin(p));
-/** a .vrm's bytes (plain or gzipped) → a body ready to act */
-export async function dress(buf) {
+/** a .vrm's bytes (plain or gzipped) → a body ready to act. turned: its maker left it with its back to everyone */
+export async function dress(buf, { turned = false } = {}) {
   const h = new Uint8Array(buf, 0, 2); if (h[0] === 0x1f && h[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   let gltf; try { gltf = await loader.parseAsync(buf, ""); } catch { throw new Error("That file didn't open. It needs to be a .vrm."); }
   const vrm = gltf.userData.vrm; if (!vrm || !vrm.humanoid) throw new Error("That's a 3D file, but not a VRM: it has no body to move.");
-  // (one that says it faces you, with its left arm on its right, has its back to you: it's turned round like the older kind)
-  const side = (b) => { const n = vrm.humanoid.getRawBoneNode(b); return n ? n.getWorldPosition(new T.Vector3()).x : 0; }; gltf.scene.updateMatrixWorld(true); if (vrm.meta && vrm.meta.metaVersion === "1" && side("leftUpperArm") < side("rightUpperArm")) vrm.meta.metaVersion = "0";
-  T.VRMUtils.rotateVRM0(vrm); T.VRMUtils.combineSkeletons(gltf.scene);
+  T.VRMUtils.rotateVRM0(vrm); if (turned) vrm.scene.rotation.y += Math.PI; T.VRMUtils.combineSkeletons(gltf.scene);
   vrm.scene.traverse((o) => { o.frustumCulled = false; if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
   return vrm;
 }
