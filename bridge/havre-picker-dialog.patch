@@ -1,0 +1,22 @@
+diff --git a/stage/picker.js b/stage/picker.js
+index 436c634..9904831 100644
+--- a/stage/picker.js
++++ b/stage/picker.js
+@@ -78,7 +78,7 @@ export function createPicker(root, { base, from = base, here = () => [], title =
+   let wait = 0; box.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => { q = box.value; more.delete("found"); draw(); top(); }, 90); });
+   keys.addEventListener("keydown", (e) => {
+     if (e.ctrlKey || e.metaKey || e.altKey || root.closest("[hidden]") || (e.target !== box && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))) return; const typing = e.target === box, b = e.target.closest(".pkt"), go = (x) => { if (x) { x.focus(); x.scrollIntoView({ block: "nearest" }); } };
+-    if (e.key === "Escape" && (q || (typing && !root.closest("dialog")))) { e.preventDefault(); e.stopPropagation(); if (q) { box.value = q = ""; draw(); } else box.blur(); return; } if (typing) { if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); go(list.querySelector(".pkt")); } return; }
++    if (e.key === "Escape" && (root.closest("dialog") ? q && typing : q || typing)) { e.preventDefault(); e.stopPropagation(); if (q) { box.value = q = ""; draw(); } else box.blur(); return; } if (typing) { if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); go(list.querySelector(".pkt")); } return; }
+     if (e.key === "/") { e.preventDefault(); box.focus(); box.select(); } else if (e.key === "s") flip(b ? b.parentElement.dataset.key : on()); else if (e.key === "r") roll(); else if (b && e.key.startsWith("Arrow")) {
+       const ts = [...list.querySelectorAll(".pkt")], i = ts.indexOf(b), r = b.getBoundingClientRect(); e.preventDefault(); e.stopPropagation(); if (e.key === "ArrowRight") return go(ts[i + 1]); if (e.key === "ArrowLeft") return go(ts[i - 1]); const down = e.key === "ArrowDown";
+       // up and down: whoever is nearest in the next row, whichever set that's in
+@@ -88,6 +88,8 @@ export function createPicker(root, { base, from = base, here = () => [], title =
+   const api = {
+     /** drawn again, for whoever's turn it is now */
+     draw, mark, focus: () => box.focus(),
++    /** from the start again: everyone, and nothing looked for */
++    clear() { box.value = q = group = bad = ""; starred = false; more.clear(); draw(); },
+     /** the list, fetched the first time it's wanted */
+     async load() { try { all = await R.load(from); by = new Map(all.map((x) => [x.key, x])); bad = ""; } catch (e) { bad = `Everyone else didn't load: ${e.message}`; } draw(); return all; },
+   };
