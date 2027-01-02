@@ -1,0 +1,386 @@
+diff --git a/README.md b/README.md
+index e979c95..0df161f 100644
+--- a/README.md
++++ b/README.md
+@@ -4,7 +4,7 @@ A room for the AI personas you bring, at https://backoffice.teahub.xyz. Nothing
+ your model key, then your team (your Havre characters from a Havre export, and who you play there with them; Venice's
+ characters, character cards from other apps, or someone you write), then a room. Pick who's in it, give it a scene or a
+ task, press Start. They talk it through the way a Havre scene plays, and you step in whenever you like. Give a room a
+-repo, and they can draft issues and comments there, each on their own leash, with what needs your OK waiting in Needs you.
++repo, and they can draft issues and comments there, each as much on their own as you say, with what needs your OK waiting in Needs you.
+ 
+ Everything lives in your browser (localStorage). Your keys and tokens only ever go to the provider or code host they
+ belong to; there's no server of ours in between.
+@@ -32,8 +32,8 @@ A room is a Havre scene with work on top. The scene engine is Havre's own (`site
+ 
+ ## The work layer
+ 
+-- **Leashes**, per persona (`site/lib/actions.js`): talk only, propose (you approve), act within limits (three actions
+-  a room on its repo, then you approve), or let them run. Only a room with a repo is told how to act; anything aimed
++- **On their own**, per persona (`site/lib/actions.js`): talk only, propose (you approve), act within limits (three actions
++  a room on its repo, then you approve), or act autonomously. Only a room with a repo is told how to act; anything aimed
+   elsewhere waits for you.
+ - **Needs you**: approve (with a few seconds to undo), edit, or decline. Questions for you come back into the room, and
+   whoever asked hears your answer first. Issues and comments go to GitHub or any Gitea, straight from the browser,
+@@ -148,7 +148,7 @@ newer version and offers it (the update pill); the reload button in the rail is
+ ## Tests
+ 
+ `node --test test/` runs the store, models and prices, code hosts, imports, share links, and whole rooms played against
+-a fake model (turns, the narrator, the director, an agenda, a one-on-one, edits, pictures, leashes, Needs you), and a room
++a fake model (turns, the narrator, the director, an agenda, a one-on-one, edits, pictures, acting on their own, Needs you), and a room
+ heard out loud against a mouth that only keeps notes.
+ `node test/e2e.mjs` goes through the app in headless Chrome from a first visit, against a fake provider and a fake
+ Gitea, and saves screenshots; `E2E_OG=1` also frames `og.png`.
+diff --git a/site/app.js b/site/app.js
+index 3916171..73ed378 100644
+--- a/site/app.js
++++ b/site/app.js
+@@ -5,7 +5,7 @@ import { createStore, KEY } from "./lib/store.js";
+ import * as L from "./lib/llm.js";
+ import * as F from "./lib/forge.js";
+ import { createRunner, nameOf, works, sceneOf } from "./lib/rooms.js";
+-import { LEASH, splitActions } from "./lib/actions.js";
++import { AUTONOMY, splitActions } from "./lib/actions.js";
+ import { md, esc } from "./lib/md.js";
+ import { toneVars, tones } from "./lib/color.js";
+ import { when, spoken, dayKey } from "./lib/time.js";
+@@ -381,11 +381,11 @@ function askHtml(q) {
+   return `<article class="ask approve" data-q="${q.id}"><div class="kind">${a.do === "comment" ? ICON.comment : ICON.issue}<span>${who} ${what}${where}</span></div>${a.title ? `<h3>${esc(a.title)}</h3>` : ""}${a.body ? `<details class="bodyprev"${a.do === "comment" ? " open" : ""}><summary>${a.do === "comment" ? "The comment" : "What it says"}</summary><div class="said">${md(a.body)}</div></details>` : ""}${q.why ? `<p class="why">“${esc(clip(q.why, 240))}”</p>` : ""}${foot}</article>`;
+ }
+ function aboutHtml(r) {
+-  if (!r) return `<h2>How it works</h2><ul class="how"><li>A room is a conversation: the personas you put in it, a scene or a task, and you.</li><li>Play lets them talk for a few turns. Tap someone to hand them the floor, or step in yourself.</li><li>Give a room a repo and they can draft issues and comments there. Each one's leash says what waits for your OK.</li></ul>`;
++  if (!r) return `<h2>How it works</h2><ul class="how"><li>A room is a conversation: the personas you put in it, a scene or a task, and you.</li><li>Play lets them talk for a few turns. Tap someone to hand them the floor, or step in yourself.</li><li>Give a room a repo and they can draft issues and comments there. You say how much each one does on their own, and the rest waits for your OK.</li></ul>`;
+   const s = S(), cast = castOf(r), f = (dt, dd) => `<dt>${dt}</dt><dd>${dd}</dd>`;
+   const models = [...new Set(cast.map((p) => { const c = O.choiceFor(s, p, r); return c ? O.modelLabel(c.provider, c.model) : "none yet"; }))];
+   const by = r.narratorWho && personaOf(r.narratorWho);
+-  return `<h2>This room</h2><dl class="facts">${f("Who's here", esc(O.names(cast.map(nameOf))) || "Nobody yet")}${r.you ? f("You", esc(D.Me.role(r).name)) : ""}${f(models.length > 1 ? "Models" : "Model", esc(models.join(", ")) || "None")}${f("Narrator", r.narrator ? `Every ${r.narrator} turns, ${by ? `by ${esc(nameOf(by))}` : "by the scene"}` : "When you press Narrate")}${f("Who's next", r.director ? "The narrator decides" : "In turn")}${r.agenda.length ? f("Agenda", plural(r.agenda.length, "item")) : ""}${f("Memory", r.remember === false ? "Off for this room" : "They remember it")}${f("Repo", works(r) ? `${esc(r.repo)} on ${esc(hostLabel(r))}` : "None: they only talk")}${works(r) ? f("Leashes", cast.map((p) => `${esc(nameOf(p))} ${esc((LEASH[p.leash] || LEASH.propose).says)}`).join("<br>")) : ""}${f("Spent", `${r.spend.usd > 0 || !(r.spend.tokensIn + r.spend.tokensOut) ? usd(r.spend.usd) : `${((r.spend.tokensIn + r.spend.tokensOut) / 1000).toFixed(1)}k tokens (no prices listed)`} over ${plural(r.spend.calls, "call")}`)}${f("Caps", `${r.caps.turns} turns, ${usd(r.caps.usd)}`)}</dl><div class="btns"><button type="button" class="btn sm" data-act="roomset">Settings</button><button type="button" class="btn sm" data-act="share">Share the setup</button></div>`;
++  return `<h2>This room</h2><dl class="facts">${f("Who's here", esc(O.names(cast.map(nameOf))) || "Nobody yet")}${r.you ? f("You", esc(D.Me.role(r).name)) : ""}${f(models.length > 1 ? "Models" : "Model", esc(models.join(", ")) || "None")}${f("Narrator", r.narrator ? `Every ${r.narrator} turns, ${by ? `by ${esc(nameOf(by))}` : "by the scene"}` : "When you press Narrate")}${f("Who's next", r.director ? "The narrator decides" : "In turn")}${r.agenda.length ? f("Agenda", plural(r.agenda.length, "item")) : ""}${f("Memory", r.remember === false ? "Off for this room" : "They remember it")}${f("Repo", works(r) ? `${esc(r.repo)} on ${esc(hostLabel(r))}` : "None: they only talk")}${works(r) ? f("On their own", cast.map((p) => `${esc(nameOf(p))} ${esc((AUTONOMY[p.autonomy] || AUTONOMY.propose).says)}`).join("<br>")) : ""}${f("Spent", `${r.spend.usd > 0 || !(r.spend.tokensIn + r.spend.tokensOut) ? usd(r.spend.usd) : `${((r.spend.tokensIn + r.spend.tokensOut) / 1000).toFixed(1)}k tokens (no prices listed)`} over ${plural(r.spend.calls, "call")}`)}${f("Caps", `${r.caps.turns} turns, ${usd(r.caps.usd)}`)}</dl><div class="btns"><button type="button" class="btn sm" data-act="roomset">Settings</button><button type="button" class="btn sm" data-act="share">Share the setup</button></div>`;
+ }
+ const firstAsk = () => O.openAsks(S()).find((q) => q.state === "pending") || null;
+ const firstApproval = () => O.openAsks(S()).find((q) => q.kind === "approve" && (q.state === "pending" || q.state === "failed") && !V.undo.has(q.id)) || null;
+diff --git a/site/engine/README.md b/site/engine/README.md
+index 282145d..66a8797 100644
+--- a/site/engine/README.md
++++ b/site/engine/README.md
+@@ -12,4 +12,4 @@ shown (`turnMessages`), the narrator and the director, an agenda run like a stan
+ remembers (`memory.js`), and who you are in it (`youIn`, `becomes`).
+ 
+ Don't edit them here. To take Havre's newer engine, copy the thirteen files again, note the new commit above, and run
+-`npm test`. What Back office adds on top (leashes, actions, the queue, the office's rules) lives in `site/lib/`.
++`npm test`. What Back office adds on top (how much each one does on their own, actions, the queue, the office's rules) lives in `site/lib/`.
+diff --git a/site/lib/actions.js b/site/lib/actions.js
+index 7343a1f..2a50ad3 100644
+--- a/site/lib/actions.js
++++ b/site/lib/actions.js
+@@ -1,20 +1,20 @@
+-// actions.js: what a persona can do beyond talking, and how far its leash lets it. A persona acts by ending its turn
++// actions.js: what a persona can do beyond talking, and how much of it on their own. A persona acts by ending its turn
+ // with a fenced block:
+ //
+ //   ```action
+ //   {"do": "open_issue", "repo": "owner/repo", "title": "...", "body": "..."}
+ //   ```
+ //
+-// (or "comment" on an issue, or "ask" you a question). The leash decides what happens to it: talk-only drops it,
++// (or "comment" on an issue, or "ask" you a question). How much they do on their own decides what happens to it: talk-only drops it,
+ // propose queues it for your approval, act-within-limits runs the first few on the room's own repo and queues the
+-// rest, and let-them-run runs it on the room's repo. Anything aimed elsewhere waits for you. Pure: the tests run it.
++// rest, and autonomously runs it on the room's repo. Anything aimed elsewhere waits for you. Pure: the tests run it.
+ export const LIMIT = 3;
+-export const LEASHES = ["talk", "propose", "limits", "free"];
+-export const LEASH = {
++export const LEVELS = ["talk", "propose", "limits", "own"];
++export const AUTONOMY = {
+   talk: { label: "Talk only", says: "talks only", about: "Speaks up in the room and can ask you things, but never acts." },
+   propose: { label: "Propose, you approve", says: "proposes, you approve", about: "Drafts issues and comments. Nothing happens until you approve." },
+   limits: { label: "Act within limits", says: "acts within limits", about: `Acts on the room's repo up to ${LIMIT} times a room, then asks you.` },
+-  free: { label: "Let them run", says: "runs free", about: "Acts on the room's repo without asking. Anything beyond it still waits for you." },
++  own: { label: "Act autonomously", says: "acts autonomously", about: "Acts on the room's repo without asking. Anything beyond it still waits for you." },
+ };
+ const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+ const clip = (s, n) => String(s ?? "").replace(/\r/g, "").trim().slice(0, n);
+@@ -56,23 +56,23 @@ export function normalize(a, room = {}) {
+   return number > 0 && body ? { do: k, repo, number, body } : { error: "a comment needs an issue number and some words" };
+ }
+ 
+-/** what happens to an action under a leash: "drop", "queue" (for your approval), "run", or "ask" (a question for you) */
+-export function gate(leash, action, room = {}, acted = 0, hasHost = true) {
++/** what happens to an action, by how much they do on their own: "drop", "queue" (for your approval), "run", or "ask" (a question for you) */
++export function gate(level, action, room = {}, acted = 0, hasHost = true) {
+   if (action.do === "ask") return "ask";
+-  if (leash === "talk") return "drop";
+-  if (leash !== "limits" && leash !== "free") return "queue";
++  if (level === "talk") return "drop";
++  if (level !== "limits" && level !== "own") return "queue";
+   if (!hasHost || !room.repo || action.repo.toLowerCase() !== String(room.repo).toLowerCase()) return "queue";
+-  return leash === "free" || acted < LIMIT ? "run" : "queue";
++  return level === "own" || acted < LIMIT ? "run" : "queue";
+ }
+ 
+-/** the leash, as the persona is told it, with how to act */
+-export function leashRule(leash, room = {}) {
++/** how much they do on their own, as the persona is told it, with how to act */
++export function autonomyRule(level, room = {}) {
+   const repo = room.repo || "owner/repo", where = room.repo || "the room's repo";
+   const ask = "To ask the person running the room something only they can answer, end your turn with:\n```action\n" +
+     '{"do": "ask", "question": "..."}\n```';
+-  if (leash === "talk") return `You only talk in this room: you can't open issues, comment or change anything. When something needs doing, say who should do it. ${ask}`;
+-  const first = leash === "limits" ? `You can act on ${where} yourself, up to ${LIMIT} times in this room; after that, they approve each one.`
+-    : leash === "free" ? `You can act on ${where} yourself.` : "You can propose actions; nothing happens until the person running the room approves.";
++  if (level === "talk") return `You only talk in this room: you can't open issues, comment or change anything. When something needs doing, say who should do it. ${ask}`;
++  const first = level === "limits" ? `You can act on ${where} yourself, up to ${LIMIT} times in this room; after that, they approve each one.`
++    : level === "own" ? `You can act on ${where} yourself.` : "You can propose actions; nothing happens until the person running the room approves.";
+   return `${first} Never say something is done before the room hears it's done. To act, first say what you're doing and why, ` +
+     "in a sentence or two, then end your turn with one block like this (one a turn at most, and only when it's needed; most " +
+     "turns need none; a turn that's only a block says nothing to the room):\n```action\n" +
+diff --git a/site/lib/forge.js b/site/lib/forge.js
+index baea129..53a1004 100644
+--- a/site/lib/forge.js
++++ b/site/lib/forge.js
+@@ -68,5 +68,5 @@ export async function comment(f, repo, number, body, o) {
+ /** the line under whatever a persona files: who wrote it, from which room, and whether you approved it */
+ export function provenance({ who, role = "", room = "", approvedBy = "", site = "" }) {
+   return `---\n_${who}${role ? ` (${role})` : ""}, from the room “${room}” in Back office${site ? ` (${site})` : ""}, ` +
+-    `${approvedBy ? "approved by the person running the room" : "on their own leash"}._`;
++    `${approvedBy ? "approved by the person running the room" : "on their own"}._`;
+ }
+diff --git a/site/lib/office.js b/site/lib/office.js
+index be5581e..74f8fa9 100644
+--- a/site/lib/office.js
++++ b/site/lib/office.js
+@@ -91,7 +91,7 @@ export function openAsks(s, roomId = "") {
+ // ---------- personas ----------
+ /** a new persona from a card: an id of its own, the next colour, proposing (you approve) until you say otherwise */
+ export function newPersona(s, card, extra = {}) {
+-  return { id: personaId(s, card.name), card, leash: "propose", provider: "", model: "", remit: "",
++  return { id: personaId(s, card.name), card, autonomy: "propose", provider: "", model: "", remit: "",
+     color: PALETTE[s.personas.length % PALETTE.length], added: Date.now(), ...extra };
+ }
+ /** is this card already on the team (the same card id, or the same Venice character)? */
+diff --git a/site/lib/rooms.js b/site/lib/rooms.js
+index ca2bcf6..265ecca 100644
+--- a/site/lib/rooms.js
++++ b/site/lib/rooms.js
+@@ -1,13 +1,13 @@
+ // rooms.js: a room, played in this tab the way a Havre scene plays (engine/scene.js: who speaks next, what each one is
+ // shown, the narrator, the director, an agenda run like a standup; engine/memory.js: what they remember, both ways),
+-// with Back office's rules on top: each persona's leash, the room's repo, and actions that wait in the Needs-you queue
++// with Back office's rules on top: how much each persona does on their own, the room's repo, and actions that wait in the Needs-you queue
+ // for you. PLAY runs a few turns and stops; ONE TURN plays one; NARRATE asks the narrator; tapping someone hands them
+ // the floor; STOP stops now. The model calls and the code host come in as arguments, so the tests play whole rooms
+ // against a fake model.
+ import * as SC from "../engine/scene.js?v=__VERSION__";
+ import * as R from "../engine/memory.js?v=__VERSION__";
+ import { stripThinking } from "../engine/card.js?v=__VERSION__";
+-import { splitActions, normalize, gate, leashRule } from "./actions.js?v=__VERSION__";
++import { splitActions, normalize, gate, autonomyRule } from "./actions.js?v=__VERSION__";
+ import { addSpend } from "./store.js?v=__VERSION__";
+ 
+ export const RUN = SC.RUN;
+@@ -33,12 +33,12 @@ export function sceneOf(room, personas) {
+     remembered: room.remembered || 0, ...(room.you && room.you.name ? { you: room.you } : {}) };
+ }
+ 
+-/** the office's rules on top of a persona's prompt: where they are, what they look after, their leash, honesty */
++/** the office's rules on top of a persona's prompt: where they are, what they look after, how much they do on their own, honesty */
+ export function officeRule(sys, p, room, ctx = {}) {
+   const base = String(sys).replace(HAVRE_HOME, "You're in a room in a back office, with the others here.");
+   return [base,
+     p.remit ? `What you look after here: ${p.remit}` : "",
+-    works(room) ? leashRule(p.leash, room) : "",
++    works(room) ? autonomyRule(p.autonomy, room) : "",
+     works(room) ? `This room works on ${room.repo}${ctx.host ? ` (on ${ctx.host})` : ""}.` : "",
+     ctx.known ? `What you know about it:\n${ctx.known}` : "",
+     room.narrator ? "" : "This is a conversation, not a story: speak as yourself, plainly. No narration, no stage directions, and no " +
+@@ -154,7 +154,7 @@ export function createRunner({ store, stream, act, pick, narratorPick, quickPick
+         // a room with no repo only talks: whatever they try to do there is set aside (a question for you still comes)
+         if (!works(r) && a.do !== "ask") { done.push({ ...(a.error ? {} : a), state: "dropped", why: "no-repo" }); continue; }
+         if (a.error) { done.push({ state: "unreadable", note: a.error }); continue; }
+-        const g = gate(persona.leash, a, r, r.acted[persona.id] || 0, !!host);
++        const g = gate(persona.autonomy, a, r, r.acted[persona.id] || 0, !!host);
+         if (g === "drop") { done.push({ ...a, state: "dropped" }); continue; }
+         const q = { id: qid(), kind: g === "ask" ? "question" : "approve", room: r.id, who: persona.id, action: a, why: said.slice(0, 400), state: g === "run" ? "running" : "pending", at: now() };
+         s.queue.push(q);
+diff --git a/site/lib/store.js b/site/lib/store.js
+index 14a06ed..5f82ac2 100644
+--- a/site/lib/store.js
++++ b/site/lib/store.js
+@@ -43,11 +43,14 @@ export function roomOf(r = {}) {
+ const fromV1 = (r) => ({ id: r.id, title: r.name || "", premise: r.task || "", cast: r.cast, lines: r.lines, host: r.host || "", repo: r.repo || "",
+   caps: r.caps, spend: r.spend, created: r.created, at: r.at });
+ 
++/** a save from before 2027 called this a leash, and its last setting "free" */
++const autonomyOf = (was) => (was === "free" ? "own" : was || "propose");
++
+ /** whatever was kept, made whole. A v1 copy loses the factory's seeded team and rooms; your keys and own rooms stay */
+ export function migrate(o) {
+   const b = blank(), s = obj(o), v1 = Number(s.v || 1) < 2;
+   const personas = arr(s.personas).filter((p) => p && p.id && p.card && !(v1 && p.team === "factory"))
+-    .map((p) => ({ leash: "propose", provider: "", model: "", color: "", remit: "", ...p }));
++    .map(({ leash, ...p }) => ({ autonomy: autonomyOf(leash), provider: "", model: "", color: "", remit: "", ...p }));
+   const rooms = arr(s.rooms).filter((r) => r && r.id && !(v1 && ["war-room", "break-room"].includes(r.id))).map((r) => roomOf(v1 ? fromV1(r) : r));
+   const ids = new Set(rooms.map((r) => r.id)), forges = arr(s.forges).map(normalizeForge).filter(Boolean);
+   // a room keeps its code host only while that host is still connected
+diff --git a/site/ui/dialogs.js b/site/ui/dialogs.js
+index cd2a882..51e6c00 100644
+--- a/site/ui/dialogs.js
++++ b/site/ui/dialogs.js
+@@ -6,7 +6,7 @@ import { uid, roomOf } from "../lib/store.js";
+ import * as L from "../lib/llm.js";
+ import * as F from "../lib/forge.js";
+ import { nameOf } from "../lib/rooms.js";
+-import { LEASH, LEASHES } from "../lib/actions.js";
++import { AUTONOMY, LEVELS } from "../lib/actions.js";
+ import { esc } from "../lib/md.js";
+ import { toneVars, PALETTE } from "../lib/color.js";
+ import { when } from "../lib/time.js";
+@@ -124,7 +124,7 @@ export function makeDialogs(A) {
+   function openHosts() {
+     const s = S();
+     const list = s.forges.map((f) => `<li class="item"><div class="grow"><b>${esc(F.nameOf(f))}</b><small>${f.login ? `As ${esc(f.login)}, at ` : "At "}${esc(F.webOf(f))}</small></div><button type="button" class="btn sm danger" data-act="host-remove" data-id="${esc(f.id)}">Remove</button></li>`).join("");
+-    $("hosts-body").innerHTML = `<p>A room that works on a repo lets its people draft issues and comments there; each one's leash says what waits for your OK. Your token stays in this browser and goes only to that host.</p>${list ? `<ul class="list">${list}</ul>` : ""}
++    $("hosts-body").innerHTML = `<p>A room that works on a repo lets its people draft issues and comments there; you say how much each one does on their own, and the rest waits for your OK. Your token stays in this browser and goes only to that host.</p>${list ? `<ul class="list">${list}</ul>` : ""}
+       <form class="hostform stack" novalidate><fieldset class="f"><legend>${list ? "Connect another" : "Connect a code host"}</legend><div class="seg"><label><input type="radio" name="kind" value="github" checked>GitHub</label><label><input type="radio" name="kind" value="gitea">A Gitea</label></div></fieldset>
+       <label class="f web" hidden><span>Its address</span><input class="in" name="web" placeholder="codeberg.org, or gitea.example.com" autocomplete="off" spellcheck="false"></label>
+       <label class="f"><span>Token</span><input class="in" name="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste a token"><small class="tokhelp">${tokHelp("github")}</small></label>
+@@ -238,7 +238,7 @@ export function makeDialogs(A) {
+       <label class="f"><span>What they look after here <small>(optional)</small></span><input class="in" name="remit" maxlength="600" value="${esc(p ? p.remit : "")}" placeholder="Releases and the changelog" autocomplete="off"><small>Their job in your office. It goes into every room they're in.</small></label>
+       ${s.providers.length ? `<label class="f"><span>Model</span><select class="in" name="model">${modelOptions(sel, { veniceOnly: v, none: auto })}</select></label>` : ""}
+       ${s.providers.some((pv) => pv.kind === "venice" && pv.key) ? `<div class="f"><label for="pvoice"><span>Voice <small>(when the sound's on)</small></span></label><div class="withbtn"><select class="in" id="pvoice" name="voice"><option value="${esc((c && c.speech && c.speech.voice) || "")}" selected>${c && c.speech && c.speech.voice ? "The one they have" : "One that suits them"}</option></select><button type="button" class="btn" data-act="p-hear" data-id="${p ? esc(p.id) : ""}">Hear it</button></div></div>` : ""}
+-      <fieldset class="f"><legend>Their leash, in a room that works on a repo</legend><div class="choices">${LEASHES.map((k) => `<label class="choice"><input type="radio" name="leash" value="${k}"${((p && p.leash) || "propose") === k ? " checked" : ""}><b>${esc(LEASH[k].label)}</b><small>${esc(LEASH[k].about)}</small></label>`).join("")}</div></fieldset>
++      <fieldset class="f"><legend>What they do on their own, in a room that works on a repo</legend><div class="choices">${LEVELS.map((k) => `<label class="choice"><input type="radio" name="autonomy" value="${k}"${((p && p.autonomy) || "propose") === k ? " checked" : ""}><b>${esc(AUTONOMY[k].label)}</b><small>${esc(AUTONOMY[k].about)}</small></label>`).join("")}</div></fieldset>
+       <fieldset class="f"><legend>Colour</legend><div class="swatches">${PALETTE.map((x, i) => `<label class="swatch" style="--sw:${x}" title="${COLOURS[i]}"><input type="radio" name="color" value="${x}"${x === color ? " checked" : ""} aria-label="${COLOURS[i]}"></label>`).join("")}</div></fieldset>
+       <p class="err" role="alert" hidden></p>
+       <div class="dlgfoot"><button type="submit" class="btn primary">${p ? "Save" : "Add to the team"}</button></div>
+@@ -252,7 +252,7 @@ export function makeDialogs(A) {
+     const card = C.normalizeCard({ ...base, id: base.id && p0 ? base.id : C.slugify(name), name, tagline: field(form, "tagline"),
+       ...(v ? {} : { persona: field(form, "persona"), greeting: field(form, "greeting") }), ...(form.elements.namedItem("voice") ? { speech: { ...(base.speech || {}), voice: field(form, "voice") } } : {}), updated: new Date().toISOString() });
+     const m = readModel(field(form, "model"));
+-    const extra = { leash: LEASH[field(form, "leash")] ? field(form, "leash") : "propose", color: field(form, "color") || PALETTE[0], remit: field(form, "remit").trim(),
++    const extra = { autonomy: AUTONOMY[field(form, "autonomy")] ? field(form, "autonomy") : "propose", color: field(form, "color") || PALETTE[0], remit: field(form, "remit").trim(),
+       provider: m ? m.provider : "", model: m ? m.model : "" };
+     store.update((st) => {
+       if (p0) { const p = O.personaOf(st, id); if (p) Object.assign(p, extra, { card }); }
+@@ -326,7 +326,7 @@ export function makeDialogs(A) {
+   }
+   function openTeam() {
+     const s = S();
+-    $("team-body").innerHTML = `<div class="btns"><button type="button" class="btn primary" data-act="add">Bring someone in</button></div>${s.personas.length ? `<ul class="list">${s.personas.map((p) => { const c = O.choiceFor(s, p); return `<li><button type="button" class="item" data-persona="${esc(p.id)}">${avatar(p)}<span class="grow"><b>${esc(nameOf(p))}</b><small>${esc(clip(p.card.tagline, 90))}</small><small>${esc(c ? O.modelLabel(c.provider, c.model) : "No model yet")}; ${esc((LEASH[p.leash] || LEASH.propose).says)}</small></span></button></li>`; }).join("")}</ul>` : `<p class="calm">Nobody yet.</p>`}`;
++    $("team-body").innerHTML = `<div class="btns"><button type="button" class="btn primary" data-act="add">Bring someone in</button></div>${s.personas.length ? `<ul class="list">${s.personas.map((p) => { const c = O.choiceFor(s, p); return `<li><button type="button" class="item" data-persona="${esc(p.id)}">${avatar(p)}<span class="grow"><b>${esc(nameOf(p))}</b><small>${esc(clip(p.card.tagline, 90))}</small><small>${esc(c ? O.modelLabel(c.provider, c.model) : "No model yet")}; ${esc((AUTONOMY[p.autonomy] || AUTONOMY.propose).says)}</small></span></button></li>`; }).join("")}</ul>` : `<p class="calm">Nobody yet.</p>`}`;
+     show("dlg-team");
+   }
+ 
+@@ -412,9 +412,9 @@ export function makeDialogs(A) {
+         <ul class="list">${cast.map((p) => `<li><button type="button" class="item" data-persona="${esc(p.id)}">${avatar(p, "sm")}<span class="grow"><b>${esc(nameOf(p))}</b><small>${plural(R.readMemory(s.memory[p.id]).notes.length, "note")} they remember</small></span></button></li>`).join("")}</ul>
+         <p class="hint">Any line can go into their memory too: Remember, in its menu.</p>`;
+     } else {
+-      html = `<p>A room that works on a repo lets the people in it draft issues and comments there. Each one's leash decides what waits for your OK.</p>
++      html = `<p>A room that works on a repo lets the people in it draft issues and comments there. You say how much each one does on their own, and the rest waits for your OK.</p>
+         ${workFields(r, true)}
+-        ${cast.length ? `<fieldset class="f"><legend>Leashes</legend><div class="stack">${cast.map((p) => `<label class="f"><span>${esc(nameOf(p))}</span><select class="in" data-rs="leash:${esc(p.id)}">${LEASHES.map((k) => `<option value="${k}"${p.leash === k ? " selected" : ""}>${esc(LEASH[k].label)}: ${esc(LEASH[k].about)}</option>`).join("")}</select></label>`).join("")}</div><small>A leash is theirs in every room.</small></fieldset>` : ""}`;
++        ${cast.length ? `<fieldset class="f"><legend>On their own</legend><div class="stack">${cast.map((p) => `<label class="f"><span>${esc(nameOf(p))}</span><select class="in" data-rs="autonomy:${esc(p.id)}">${LEVELS.map((k) => `<option value="${k}"${p.autonomy === k ? " selected" : ""}>${esc(AUTONOMY[k].label)}: ${esc(AUTONOMY[k].about)}</option>`).join("")}</select></label>`).join("")}</div><small>It's the same for them in every room.</small></fieldset>` : ""}`;
+     }
+     $("roomset-body").innerHTML = `<div class="stack">${html}</div>`;
+   }
+@@ -440,7 +440,7 @@ export function makeDialogs(A) {
+       else if (k === "repo") { const c = cleanRepo(val); if (String(val).trim() && !c) { toast("A repo is owner/repo: say, octo-org/website"); redraw = true; return; } r.repo = c; }
+       else if (k === "capTurns") r.caps.turns = Math.max(1, Math.min(2000, parseInt(val, 10) || 60));
+       else if (k === "capUsd") r.caps.usd = Math.max(0.01, Math.min(100, Number(val) || 0.5));
+-      else if (k.startsWith("leash:")) { const p = s.personas.find((x) => x.id === k.slice(6)); if (p && LEASH[val]) p.leash = val; }
++      else if (k.startsWith("autonomy:")) { const p = s.personas.find((x) => x.id === k.slice(9)); if (p && AUTONOMY[val]) p.autonomy = val; }
+       r.at = Date.now();
+     }, "room");
+     if (redraw) drawRS();
+diff --git a/test/app.test.mjs b/test/app.test.mjs
+index d2e0dfd..ff32af9 100644
+--- a/test/app.test.mjs
++++ b/test/app.test.mjs
+@@ -1,6 +1,6 @@
+ // Back office's parts, without a browser: the store (an empty first visit, an old copy made new), models and their
+ // prices, code hosts, personas from Havre exports and character cards, a room's setup as a link, and whole rooms
+-// played against a fake model the way a Havre scene plays, with the leash and the Needs-you queue on top.
++// played against a fake model the way a Havre scene plays, with how much each does on their own and the Needs-you queue on top.
+ //   node --test test/
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+@@ -24,11 +24,11 @@ const PV = { id: "pv1", kind: "custom", name: "Fake", base: "http://fake/v1", ke
+   { id: "eye", name: "Seeing", inUsd: 1, outUsd: 2, vision: true }] };
+ 
+ /** an office with a provider and a few personas; the runner plays it against `reply(messages, opts)` */
+-function office(names = ["Odile", "Maren"], { reply, leash = "propose" } = {}) {
++function office(names = ["Odile", "Maren"], { reply, autonomy = "propose" } = {}) {
+   const store = createStore(memStorage());
+   store.update((s) => {
+     s.providers.push(structuredClone(PV));
+-    for (const n of names) s.personas.push(O.newPersona(s, C.normalizeCard({ name: n, persona: `${n} is here.`, voice: { short_form: false } }), { leash }));
++    for (const n of names) s.personas.push(O.newPersona(s, C.normalizeCard({ name: n, persona: `${n} is here.`, voice: { short_form: false } }), { autonomy }));
+   });
+   const calls = [], acted = [];
+   const speaker = (msgs) => (/^You (?:are|summarise|direct)(?: the narrator)? ?([A-Z][a-z]+)?/.exec(String(msgs[0].content)) || [])[1] || "";
+@@ -376,7 +376,14 @@ test("an empty reply stops the room with a reason, and caps stop it too", async
+   assert.equal(c.lines().at(-1).cap, true);
+ });
+ 
+-// ---------- the work layer: leashes and what needs you ----------
++// ---------- the work layer: acting on their own, and what needs you ----------
++test("a save from when it was called a leash keeps what each one may do", () => {
++  const card = { id: "a", name: "A" }, was = (leash) => migrate({ v: 2, personas: [{ id: "a", card, ...(leash ? { leash } : {}) }] }).personas[0];
++  for (const [leash, now] of [["talk", "talk"], ["propose", "propose"], ["limits", "limits"], ["free", "own"], ["", "propose"]]) assert.equal(was(leash).autonomy, now);
++  assert.equal("leash" in was("free"), false);
++  assert.equal(migrate({ v: 2, personas: [{ id: "a", card, leash: "free", autonomy: "talk" }] }).personas[0].autonomy, "talk");
++});
++
+ const ISSUE = "I'll write it up.\n\n```action\n{\"do\": \"open_issue\", \"title\": \"Reuse the open pull request\", \"body\": \"On a 409, find it.\"}\n```";
+ test("in a room on a repo, a proposal waits for you; approving it acts, and the room hears", async () => {
+   const o = office(["Odile", "Maren"], { reply: (m) => (isSummary(m) ? "ok" : who(m) === "Odile" ? ISSUE : "Maren agrees.") });
+@@ -397,15 +404,15 @@ test("in a room on a repo, a proposal waits for you; approving it acts, and the
+   assert.equal(O.openAsks(o.S()).length, 0);
+ });
+ 
+-test("each leash: talk-only drops it, act-within-limits acts by itself, and a room with no repo only talks", async () => {
+-  for (const [leash, expect] of [["talk", "dropped"], ["limits", "done"], ["free", "done"]]) {
+-    const o = office(["Odile"], { leash, reply: (m) => (isSummary(m) ? "ok" : ISSUE) });
++test("on their own: talk-only drops it, act-within-limits acts by itself, and a room with no repo only talks", async () => {
++  for (const [autonomy, expect] of [["talk", "dropped"], ["limits", "done"], ["own", "done"]]) {
++    const o = office(["Odile"], { autonomy, reply: (m) => (isSummary(m) ? "ok" : ISSUE) });
+     o.store.update((s) => { s.forges.push({ id: "gh", kind: "github", web: "https://github.com", token: "t" }); });
+     const id = o.room({ host: "gh", repo: "acme/site" });
+     await o.runner.run(id, { n: 1 });
+-    assert.equal(o.lines()[0].acts[0].state, expect, leash);
++    assert.equal(o.lines()[0].acts[0].state, expect, autonomy);
+   }
+-  const bare = office(["Odile"], { leash: "free", reply: (m) => (isSummary(m) ? "ok" : ISSUE) });
++  const bare = office(["Odile"], { autonomy: "own", reply: (m) => (isSummary(m) ? "ok" : ISSUE) });
+   await bare.runner.run(bare.room(), { n: 1 });
+   assert.equal(bare.lines()[0].acts[0].state, "dropped");
+   assert.equal(bare.lines()[0].acts[0].why, "no-repo");
+diff --git a/test/e2e.mjs b/test/e2e.mjs
+index 8b3d3ac..3edc001 100644
+--- a/test/e2e.mjs
++++ b/test/e2e.mjs
+@@ -455,9 +455,9 @@ if (process.env.E2E_OG) {
+   const office = { v: 2, office: { name: "Garden club" }, settings: { dailyUsd: 1, model: { provider: "pv", model: "gpt-4o-mini" } }, last: "r1",
+     providers: [{ id: "pv", kind: "openrouter", name: "OpenRouter", key: "x", models: [{ id: "gpt-4o-mini", name: "GPT-4o mini", inUsd: 0.15, outUsd: 0.6, vision: true }] }],
+     forges: [{ id: "gh", kind: "github", name: "GitHub", web: "https://github.com", token: "x", login: "sam" }],
+-    personas: [{ id: "odile", card: card("odile", "Odile", "Editor, allergic to filler"), leash: "propose", color: "#B4532A", remit: "" },
+-      { id: "maren", card: card("maren", "Maren", "Numbers person; checks everything twice"), leash: "propose", color: "#2F6DB5", remit: "" },
+-      { id: "juniper", card: card("juniper", "Juniper", "Runs the garden's newsletter"), leash: "talk", color: "#4F8A3A", remit: "" }],
++    personas: [{ id: "odile", card: card("odile", "Odile", "Editor, allergic to filler"), autonomy: "propose", color: "#B4532A", remit: "" },
++      { id: "maren", card: card("maren", "Maren", "Numbers person; checks everything twice"), autonomy: "propose", color: "#2F6DB5", remit: "" },
++      { id: "juniper", card: card("juniper", "Juniper", "Runs the garden's newsletter"), autonomy: "talk", color: "#4F8A3A", remit: "" }],
+     memory: {}, ledger: { [new Intl.DateTimeFormat("en-CA", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())]: 0.0031 },
+     rooms: [{ id: "r1", title: "Friday's launch post", premise: "Plan Friday's launch post for the garden club's plot map: what it says, who it's for, and what could go wrong.",
+       cast: ["odile", "maren", "juniper"], host: "gh", repo: "acme/site", narrator: 0, run: 6, remember: true, created: at(0), at: at(9), spend: { usd: 0.0031, calls: 9, tokensIn: 8100, tokensOut: 540 },
+diff --git a/test/machines.mjs b/test/machines.mjs
+index 3b84637..cae4eff 100644
+--- a/test/machines.mjs
++++ b/test/machines.mjs
+@@ -36,7 +36,7 @@ const ORIGIN = process.env.E2E_SITE || `http://127.0.0.1:${port}`;     // E2E_SI
+ const card = { havre: 1, id: "odile", name: "Odile", tagline: "Editor", persona: "", greeting: "", voice: { short_form: false, notes: "" }, flow: [], examples: [], tags: [], adult: false, model: "" };
+ const office = { v: 2, office: { name: "Desk test" }, settings: { dailyUsd: 1, model: { provider: "pv", model: "m" } }, last: "r1",
+   providers: [{ id: "pv", kind: "openrouter", name: "OpenRouter", key: "x", models: [{ id: "m", name: "M", inUsd: 0, outUsd: 0 }] }], forges: [],
+-  personas: [{ id: "odile", card, leash: "talk", color: "#B4532A", remit: "" }], memory: {}, ledger: {}, queue: [],
++  personas: [{ id: "odile", card, autonomy: "talk", color: "#B4532A", remit: "" }], memory: {}, ledger: {}, queue: [],
+   rooms: [{ id: "r1", title: "The desk", premise: "", cast: ["odile"], narrator: 0, run: 4, remember: false, created: Date.now(), at: Date.now(), lines: [] }] };
+ 
+ const b = await puppeteer.launch({ executablePath: CHROME, headless: "new", args: ["--no-first-run"] });
